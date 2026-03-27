@@ -203,3 +203,67 @@ func NewEmail(raw string) (Email, error) {
     return Email{address: raw}, nil
 }
 ```
+
+## Interface Design
+
+### Keep Interfaces Small
+
+Interfaces should have 1-3 methods. Compose larger ones from small pieces:
+
+```go
+type Reader interface { Read(p []byte) (n int, err error) }
+type Writer interface { Write(p []byte) (n int, err error) }
+type ReadWriter interface { Reader; Writer }
+```
+
+### Define Interfaces Where Consumed
+
+The consumer defines the interface, not the implementor. This avoids importing a package just for its interface:
+
+```go
+// In the consuming package — defines only what it needs
+type Sender interface {
+    Send(to, body string) error
+}
+
+type NotificationService struct {
+    sender Sender
+}
+```
+
+### Accept Interfaces, Return Structs
+
+Functions should accept interfaces for flexibility and return concrete types for clarity:
+
+```go
+func NewService(store UserStore) *Service { ... }
+
+// Never return interfaces from constructors
+```
+
+### Don't Create Interfaces Prematurely
+
+Wait for 2+ implementations or a testability requirement. Start concrete, extract an interface when a second consumer or test mock demands it.
+
+## Struct Embedding
+
+Embedding promotes the inner type's methods — composition, not inheritance:
+
+```go
+type Server struct {
+    http.Handler // promotes ServeHTTP
+    addr string
+}
+```
+
+Use embedding when the outer type "is an enhanced version" of the inner. Use a named field when you only need it internally.
+
+## Pointer vs Value Receivers
+
+| Pointer `(s *Server)` | Value `(s Server)` |
+|---|---|
+| Method modifies the receiver | Receiver is small and immutable |
+| Contains `sync.Mutex` or similar | Basic type (int, string) |
+| Large struct | Read-only accessor |
+
+Be consistent — if one method uses a pointer receiver, all should.

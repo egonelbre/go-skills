@@ -1,41 +1,61 @@
 # Architecture
 
-This repository contains guides for structuring Go projects, with specific attention to the Encore framework.
+This repository contains guides for writing Go projects, with specific attention to the Encore framework.
 
 ## Project Structure
 
 ### [go-package-structure-guide.md](go-package-structure-guide.md)
 
-How to divide Go projects into packages. Covers core principles — cognitive load, feature-based grouping, dependency direction, package sizing and naming — drawn from analysis of real projects (upspin, x/website) and software design writing. Includes a section on how Encore's service model changes the general rules.
+How to divide Go projects into packages. Cognitive load, feature-based grouping, dependency direction, package sizing and naming. Includes Encore's service model.
 
 ## Go Patterns
 
 ### [go-construction-patterns.md](go-construction-patterns.md)
 
-How to initialize types and set up dependencies. Functional options, avoiding `init()`, enums starting at 1, compile-time checks, `go:embed`, explicit dependencies, and making illegal states unrepresentable.
+Initializing types and setting up dependencies. Functional options, avoiding `init()`, enums, compile-time checks, `go:embed`, interface design, struct embedding, pointer vs value receivers.
+
+### [go-error-handling.md](go-error-handling.md)
+
+Creating, wrapping, and inspecting errors. Sentinel errors, custom types, `%w` vs `%v`, `errors.Is`/`errors.As`, `errors.Join`, the single handling rule, panic/recover, low-cardinality messages.
+
+### [go-context.md](go-context.md)
+
+Using `context.Context` for cancellation, timeouts, and request-scoped values. Propagation rules, `WithTimeout`/`WithCancel`/`WithoutCancel`, context values with unexported keys.
 
 ### [go-resource-management.md](go-resource-management.md)
 
-How to handle resource lifecycle and resilience. Defer close immediately, graceful shutdown, timeouts on external calls, bounded resource pools, retry with context, cleanup, and error flow.
+Resource lifecycle and resilience. Defer close, graceful shutdown, timeouts on external calls, bounded pools, retry with context, cleanup.
 
 ### [go-data-handling.md](go-data-handling.md)
 
-How to choose between string types and handle large datasets. `string` vs `[]byte` vs `[]rune`, iterators for lazy evaluation (Go 1.23+), and streaming large transfers.
+String types and large datasets. `string` vs `[]byte` vs `[]rune`, iterators (Go 1.23+), streaming large transfers.
+
+### [go-safety.md](go-safety.md)
+
+Common bugs and defensive coding. Nil interface trap, slice aliasing, variable shadowing, defer gotchas, numeric safety, concurrent map access, JSON pitfalls.
+
+### [go-testing.md](go-testing.md)
+
+Writing reliable tests. Table-driven tests, mocking, HTTP handler testing, integration tests with build tags, fuzzing, benchmarks.
+
+### [go-security.md](go-security.md)
+
+Security patterns. SQL/command/XSS injection prevention, secrets management, cryptography basics, path traversal, security tooling.
 
 ## Encore Framework
 
 ### [encore-app-structure.md](encore-app-structure.md)
 
-How Encore applications are laid out. Services as packages, sub-packages as internal helpers, system directories for grouping, and inter-service calls.
+Application layout. Services as packages, sub-packages, system directories, inter-service calls.
 
 ### [encore-apis.md](encore-apis.md)
 
-How to define APIs in Encore. Endpoint annotations, access controls, function signatures, request/response data locations, path parameters, raw endpoints, middleware, request validation, authentication, and structured errors.
+API definition. Endpoint annotations, access controls, function signatures, middleware, validation, authentication, errors.
 
 ### [encore-infrastructure.md](encore-infrastructure.md)
 
-How Encore declares and manages infrastructure. SQL databases and migrations, caching (Redis), pub/sub, object storage, secrets, cron jobs, configuration, and app metadata.
+Infrastructure resources. SQL databases, caching, pub/sub, object storage, secrets, cron jobs, configuration.
 
 ### [encore-testing.md](encore-testing.md)
 
-How to test Encore applications. Database testing, endpoint and service mocking, service instance isolation, config overrides, pub/sub message assertions, and auth context in tests.
+Testing Encore applications. Database testing, endpoint/service mocking, isolation, config overrides, pub/sub assertions.
