@@ -159,6 +159,53 @@ Logging, metrics, configuration, and error handling cut across all packages. Han
 - They must not import domain packages.
 - Prefer explicit parameter passing over package-level globals.
 
+## 9. Framework-Driven Structure: Encore
+
+Some frameworks impose their own package conventions. When using such a framework, follow its canonical layout — deviating costs more than it saves (see "Thoughts on Code Organization" on canonical layouts). Encore is a notable example for Go.
+
+**In Encore, each service is a package.** A Go package becomes a service the moment it defines an `//encore:api` endpoint. The package name *is* the service name. This means package boundaries are also deployment boundaries — Encore can run them in-process or as separate microservices.
+
+```
+myapp/
+  encore.app
+  user/              -- user service (has //encore:api endpoints)
+    user.go
+    migrations/
+  billing/           -- billing service
+    billing.go
+    invoice.go
+    migrations/
+  email/             -- email service
+    email.go
+```
+
+**How this changes the general guidelines:**
+
+- **Feature-based grouping is mandatory**, not just recommended. Each service package owns its API endpoints, database migrations, pub/sub subscriptions, and business logic. This aligns naturally with guideline 2 (group by what changes together).
+- **Sub-packages are strictly internal.** Within a service, sub-packages can hold helpers and organize code, but they cannot define API endpoints. They are invisible to other services.
+- **Inter-service communication is explicit.** You call another service's API like a regular function (`user.GetProfile(ctx, ...)`), but Encore handles the RPC. This enforces clean dependency direction (guideline 5) at the framework level.
+- **Infrastructure is declared per-service.** Databases, caches, pub/sub topics, and cron jobs are declared as package-level variables within the service that owns them. Each service gets its own database by default — sharing requires explicit opt-in via `sqldb.Named()`.
+- **No root interface package needed.** Encore generates the service interfaces and RPC plumbing. You don't need a root package defining `UserService` or `BillingService` interfaces — the `//encore:api` annotations handle this. Shared domain types (if any) can live in a plain package with no endpoints.
+- **System directories for scale.** When the number of services grows, group related services into system directories. These are purely organizational — no runtime behavior:
+
+```
+myapp/
+  encore.app
+  payments/          -- system directory
+    billing/         -- service
+    invoice/         -- service
+  identity/          -- system directory
+    user/            -- service
+    auth/            -- service
+```
+
+**Guideline:**
+- One service = one package. Keep the service focused on a single domain concept.
+- Put helpers in sub-packages within the service, not in shared top-level packages.
+- Share data between services through API calls and pub/sub, not by importing another service's internal types.
+- Use system directories to group related services when the flat list gets unwieldy.
+- Follow Encore's conventions for infrastructure declaration — databases, caches, and topics are package-level variables in the owning service.
+
 ## Summary of Trade-offs
 
 | Decision | Fewer Packages | More Packages |
