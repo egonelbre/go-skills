@@ -10,10 +10,10 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 
 - **Feature-based grouping over classification.** No `models/`, `controllers/`, `views/`. Each package owns a complete slice of functionality. Ask: "when I change feature X, which files do I touch?" Those belong together.
 - **In Encore, each service is a package.** A package becomes a service the moment it defines an `//encore:api` endpoint. Package name = service name. Sub-packages are internal to the service — they cannot define endpoints.
-- **Root package defines vocabulary only** — core types, interfaces, constants. No implementation. But only promote an interface to root when multiple packages abstract over multiple implementations. One interface, one implementation → keep them together. In Encore, you rarely need a root interface package — the `//encore:api` annotations handle service contracts.
-- **Multiple implementations as sub-packages.** When one interface has several implementations, the parent names the concept and children name the variant: `store/inprocess/`, `store/remote/`, `store/storecache/`. Variants import the root interface, never each other.
+- **Encore apps typically have no root vocabulary package.** The `//encore:api` annotations define service contracts. Shared domain types (if any) can live in a plain package with no endpoints. For non-Encore Go projects: the root package defines vocabulary only — core types, interfaces, constants — but only when multiple packages abstract over multiple implementations.
+- **Multiple implementations as sub-packages** (for non-service helper packages or internal organization within a service). The parent names the concept and children name the variant: `store/inprocess/`, `store/remote/`, `store/storecache/`. Variants import the root interface, never each other. In Encore, service sub-packages cannot define `//encore:api` endpoints.
 - **Don't create interfaces prematurely.** Start concrete. Extract an interface when a second consumer or test mock demands it.
-- **Define interfaces where consumed**, not where implemented.
+- **Define interfaces where consumed**, not where implemented. Exception: Encore services may define their own interface (e.g., `products.Interface`) for type-safe mocking via `et.MockService`.
 - **Accept interfaces, return structs.** Never return interfaces from constructors.
 - **Dependencies flow one direction:** cmd → features → framework → root types → utilities. No cycles. Cross-cutting packages (errors, logging, config) sit at the bottom — they must never import domain packages. In Encore, inter-service communication goes through API calls, not direct imports.
 - **Name packages as singular nouns** describing contents: `user`, `blog`, `access`. Never `utils`, `helpers`, `common`, `base`, `manager`.
@@ -31,22 +31,26 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 
 - **Functional options** for constructors with optional config. Return `error` from options when validation can fail.
 - **Avoid `init()`.** Use explicit constructors. `init()` is acceptable only for driver/codec registration.
-- **Encore declarative globals are the exception.** Infrastructure (databases, caches, topics, cron) must be declared as package-level variables — Encore's compiler handles provisioning. Do not wrap in constructors.
+- **Encore declarative globals are the Encore-idiomatic replacement for `init()`.** Infrastructure (databases, caches, topics, cron, subscriptions) must be declared as package-level variables — including `var _ = pubsub.NewSubscription(...)` and `var _ = cron.NewJob(...)`. Encore's compiler analyzes these declarations. Do not wrap them in constructors or move them into `initService()`.
+- **Encore infrastructure globals are used directly at call sites** — do not inject them into the service struct or pass them as parameters. `tododb.Exec(ctx, ...)` is correct.
 - **Non-Encore dependencies** use explicit injection via `//encore:service` struct and `initService()`.
-- **Enums start at 1** (or `Unknown` at 0). When stored in a database, use explicit numbers — `iota` values shift when reordering.
-- **Explicit over implicit.** Dependencies visible in signatures, not globals.
+- **Enums: always define a zero-value sentinel** (`Unknown`/`Invalid` at 0) so uninitialized values are visibly invalid. When stored in a database, use explicit numbers — `iota` values shift when reordering.
+- **Explicit over implicit.** Dependencies visible in signatures, not globals (except Encore infrastructure globals — see above).
 - **Make illegal states unrepresentable** with types — validated `Email` struct over raw `string`.
 - **Pointer receivers** when method mutates, struct is large, or has sync types. Be consistent across all methods of a type.
 
 ## Error Handling
 
+- **Never discard errors with `_`.** Always check or explicitly document why it's safe to ignore.
 - **Single handling rule:** log or return, never both.
-- **Wrap at each layer:** `fmt.Errorf("getting user: %w", err)`. Use `%w` internally, `%v` at public API boundaries.
-- **Use `errors.Is`/`errors.As`**, never `==` or type assertion on wrapped errors.
+- **Wrap at each layer:** `fmt.Errorf("getting user: %w", err)`. Use `%w` internally, `%v` at non-Encore public API boundaries.
+- **In Encore endpoints, return `*errs.Error` directly** — do not wrap with `fmt.Errorf`, which destroys the structured error code and HTTP status mapping.
+- **Use `errors.Is`/`errors.As`**, never `==` or type assertion on wrapped errors. For Encore databases, use `sqldb.ErrNoRows` not `sql.ErrNoRows`.
 - **Low-cardinality error messages.** Don't interpolate IDs/paths into error strings — attach as `slog` attributes at the log site.
 - **Error strings lowercase**, no trailing punctuation.
 - **Panic only for bugs** — violated invariants, `Must*` at init time. Never for expected failures.
 - **Recover at goroutine boundaries** — `recover()` only works in the goroutine where deferred.
+- **Never expose technical errors to users.** Encore's `errs.Error.Message` is the user-facing message — keep it domain-level ("board not found"), never technical ("sql: no rows in result set").
 - **Encore errors** use `encore.dev/beta/errs` with HTTP status code mapping:
 
 ```go
@@ -86,8 +90,9 @@ func Retry(ctx context.Context, maxAttempts int, backoff func(int) time.Duration
 ## Context
 
 - **Propagate the same context** through the entire call chain. Never create `context.Background()` mid-request. Encore propagates context automatically for inter-service calls.
+- **`defer cancel()` immediately** after every `context.WithTimeout`/`WithCancel`/`WithDeadline`. No exceptions.
 - **Always use `*Context` variants:** `QueryContext`, `ExecContext`, `http.NewRequestWithContext`.
-- **`context.WithoutCancel`** (Go 1.21+) for background work that must outlive the request (audit logs, async tasks).
+- **`context.WithoutCancel`** (Go 1.21+) for non-Encore background work that must outlive the request (audit logs, async goroutines). Do not use for Encore inter-service calls — it may disrupt tracing.
 - **Context values only for request-scoped metadata** (trace ID, user ID). Never for function parameters, config, or dependencies. Use unexported key types. Encore handles trace propagation automatically.
 
 ## Testing
@@ -125,8 +130,6 @@ var secrets struct {
 // Local override: .secrets.local.cue
 ```
 
-- **Never expose technical errors to users.** Generic messages; log details server-side.
-
 ---
 
 ## Encore API Reference
@@ -163,6 +166,8 @@ func Webhook(w http.ResponseWriter, req *http.Request) {
 ```
 
 ### Request Validation
+
+Encore automatically calls `Validate() error` on request types after deserialization, before the handler runs. Do not call it manually in handlers.
 
 ```go
 func (r *MyRequest) Validate() error {
@@ -233,19 +238,26 @@ var Signups = pubsub.NewTopic[*SignupEvent]("signups", pubsub.TopicConfig{
 var _ = pubsub.NewSubscription(user.Signups, "send-welcome-email",
     pubsub.SubscriptionConfig[*SignupEvent]{Handler: SendWelcomeEmail},
 )
-// AtLeastOnce: handlers must be idempotent. ExactlyOnce available.
+// AtLeastOnce: subscription handlers MUST be idempotent — messages can be redelivered.
+// ExactlyOnce available but has throughput limits.
 // Transactional outbox pattern via outbox.Bind for database + pub/sub consistency.
 
 // Object Storage
 var pics = objects.NewBucket("profile-pictures", objects.BucketConfig{Versioned: false})
 
-// Cron Jobs (do not run locally, endpoints must be idempotent, no request params)
+// Cron Jobs
 var _ = cron.NewJob("welcome-email", cron.JobConfig{
     Title: "Send welcome emails", Every: 2 * cron.Hour, Endpoint: SendWelcomeEmail,
 })
+// Cron rules: endpoints must be idempotent, must have no request params,
+// signature: func(ctx) error or func(ctx) (*T, error). Do not run locally.
 
-// Configuration
+// Configuration — use config.Bool, config.String etc., not plain Go types
 var cfg = config.Load[*Config]()
+type Config struct {
+    ReadOnly config.Bool
+    Example  config.String
+}
 
 // Secrets
 var secrets struct { GitHubAPIToken string }
