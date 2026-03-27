@@ -67,7 +67,7 @@ return &errs.Error{Code: errs.NotFound, Message: "user not found"}
 
 - **Inter-service errors preserve their code.** When service A calls service B and B returns `errs.NotFound`, A receives a `*errs.Error` with the same code. Check with `errors.As`, not string matching. Do not re-wrap before returning from an endpoint.
 - **Use `errors.Is`/`errors.As`**, never `==` or type assertion on wrapped errors. For Encore databases, use `sqldb.ErrNoRows` not `sql.ErrNoRows`.
-- **Low-cardinality error messages.** Don't interpolate IDs/paths into error strings — attach as `slog` attributes at the log site.
+- **Low-cardinality error messages.** Don't interpolate IDs/paths into error strings — attach as `rlog` attributes at the log site.
 - **Error strings lowercase**, no trailing punctuation.
 - **Panic only for bugs** — violated invariants, `Must*` at init time. Never for expected failures.
 - **Recover at goroutine boundaries** — `recover()` only works in the goroutine where deferred.
@@ -125,9 +125,15 @@ func Retry(ctx context.Context, maxAttempts int, backoff func(int) time.Duration
 
 ## Logging
 
-- **Use `slog` with context:** `slog.InfoContext(ctx, "msg", "key", val)`, not `slog.Info`. Losing the request context in Encore breaks trace correlation.
-- **Never use `log.Printf` or `fmt.Println` for logging.** Use structured `slog` calls.
-- **No `fmt.Sprintf` in log messages.** Use typed attributes: `slog.String("user_id", id)`, `slog.Int("count", n)`.
+- **Use `rlog` (`encore.dev/rlog`)** for all logging in Encore services. It integrates with Encore's tracing and structured logging automatically.
+
+```go
+rlog.Info("order processed", "order_id", orderID, "total", total)
+rlog.Error("payment failed", "order_id", orderID, "err", err)
+```
+
+- **Never use `log.Printf`, `fmt.Println`, or `slog` for logging.** These bypass Encore's trace correlation. Use `rlog`.
+- **No `fmt.Sprintf` in log messages.** Use key-value attributes directly.
 - **Log or return, never both** (repeated from Error Handling — this is load-bearing).
 
 ## Testing
@@ -214,7 +220,7 @@ func Webhook(w http.ResponseWriter, req *http.Request) {
 }
 ```
 
-Raw endpoints receive `*http.Request` with no automatic parameter binding — parse path params, query params, and body manually.
+Raw endpoints receive `*http.Request` with no automatic parameter binding — parse path params, query params, and body manually. Use utility functions to reduce boilerplate when parsing query params, headers, and form values from `*http.Request` (e.g., a helper that parses an int query param with a default, or reads and decodes a JSON body).
 
 ### Request Validation
 
