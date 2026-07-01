@@ -6,6 +6,19 @@ Rules and decisions for Go code. Only items that override or disambiguate LLM de
 
 Package structure exists to manage cognitive load. Working memory holds ~4 items. Every package boundary, import, and indirection is a cost. Organize for the humans reading the code — not for architectural purity. When a rule below doesn't clearly apply, choose whichever option minimizes the mental effort to understand and change the code.
 
+## Naming
+
+- **Acronym casing:** `userID`, `httpClient`, `URL`, `API`. All caps for abbreviations in exported names (`ServeHTTP`), all lower in unexported (`parseURL`). Never `userId`, `Url`, `Http`.
+- **Receiver names:** one or two letters derived from the type name (`s` for `Service`, `ch` for `Channel`). Never `self`, `this`, or the full type name.
+- **Name length scales with scope.** `i` in a 3-line loop, `userCount` at package scope. Short-lived variables earn short names.
+- **Sentinel errors:** `ErrXxx` — `var ErrNotFound = errors.New("not found")`. Never `ErrorNotFound` or `errNotFound` for exported sentinels.
+- **Single-method interfaces** use method name + `-er`: `Reader`, `Stringer`, `Validator`.
+- **Enum types and values:** type is singular (`Role`, not `Roles`). Values are prefixed with the type name: `RoleAdmin`, `RoleViewer`.
+- **JSON field tags use `snake_case`:** `json:"user_id,omitempty"`. Use `omitempty` on optional fields. Use `-` to exclude fields from serialization.
+- **No `Get` prefix on getters.** `Counts()` not `GetCounts()`. Use `Compute`, `Fetch`, or `List` to signal expensive operations.
+- **Don't repeat the package name in exported symbols.** `widget.New()` not `widget.NewWidget()`. `db.Load()` not `db.LoadFromDatabase()`.
+- **Constants: MixedCaps, never `ALL_CAPS`.** `MaxRetries`, not `MAX_RETRIES`. Name by role, not value.
+
 ## Package Structure
 
 - **Feature-based grouping over classification.** No `models/`, `controllers/`, `views/`. Each package owns a complete slice of functionality. Ask: "when I change feature X, which files do I touch?" Those belong together.
@@ -32,13 +45,19 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 - **Enums start at 1** (or `Unknown` at 0). When stored in a database, use explicit numbers — `iota` values shift when reordering.
 - **Explicit over implicit.** Dependencies visible in signatures, not globals.
 - **Make illegal states unrepresentable** with types — validated `Email` struct over raw `string`.
+- **Nil slices over empty slices.** Prefer `var s []T` over `s := []T{}`. Use `len(s)` to check emptiness, not `s == nil`.
+- **Avoid `bool` parameters.** `func Start(dryRun bool, verbose bool)` is unreadable at call sites. Use named types, constants, or functional options.
+- **Verify interface compliance at compile time:** `var _ Interface = (*Type)(nil)`.
 - **Pointer receivers** when method mutates, struct is large, or has sync types. Be consistent across all methods of a type.
+- **Prefer stdlib over third-party.** If stdlib can do it in under 100 lines, write it yourself. Don't import a library for what `strings`, `slices`, `net/http`, or `encoding/json` already provide.
 
 ## Error Handling
 
 - **Single handling rule:** log or return, never both.
-- **Wrap at each layer:** `fmt.Errorf("getting user: %w", err)`. Use `%w` internally, `%v` at public API boundaries.
+- **Wrap at each layer:** `fmt.Errorf("getting user: %w", err)`. Default to `%w`. At public API boundaries, consider whether to use `%s` instead — `%w` makes the wrapped error type part of your public API.
+- **Wrapping must add new information.** If the underlying error already says `open settings.txt: no such file`, don't wrap with `"could not open settings.txt"`. Add context the caller doesn't have. Never wrap with only `"failed to X"` — that restates the error without adding value.
 - **Use `errors.Is`/`errors.As`**, never `==` or type assertion on wrapped errors.
+- **Use `%q` for strings** in error messages and logs — handles empty strings and control characters cleanly.
 - **Low-cardinality error messages.** Don't interpolate IDs/paths into error strings — attach as `slog` attributes at the log site.
 - **Error strings lowercase**, no trailing punctuation.
 - **Panic only for bugs** — violated invariants, `Must*` at init time. Never for expected failures.
@@ -75,9 +94,32 @@ func Retry(ctx context.Context, maxAttempts int, backoff func(int) time.Duration
 - **`context.WithoutCancel`** (Go 1.21+) for background work that must outlive the request (audit logs, async tasks).
 - **Context values only for request-scoped metadata** (trace ID, user ID). Never for function parameters, config, or dependencies. Use unexported key types.
 
+## Concurrency
+
+- **Default to no concurrency.** A synchronous call chain is easier to debug, test, and reason about. Add concurrency only when there is a measured need.
+- **Build concurrency utilities; keep domain logic free of raw primitives.** Business logic should never directly use `go func()`, `make(chan)`, or `sync.WaitGroup`. Wrap these in purpose-built helpers. Preference order:
+  1. No concurrency
+  2. `golang.org/x/sync/errgroup`, `sync.Once`
+  3. Custom concurrency primitives (limiter, fence, context-aware sleep)
+  4. `sync.Mutex`
+  5. `select`, `chan`, `go` — only inside primitive implementations
+- **Start goroutines in the caller, not the callee.** Constructors and functions should not secretly spawn goroutines. The caller who writes `go` owns the lifecycle.
+- **Signal channels use `chan struct{}`**, broadcast via `close(done)`. Never `chan bool`.
+- **Every goroutine must have a known shutdown path.** A `go` statement without a corresponding wait mechanism is a bug: unclear close timing, panics on closed resources, undetectable hangs. Use `errgroup.Group` over raw `sync.WaitGroup` — it pairs Add/Done automatically, propagates the first error, and supports `SetLimit()`.
+- **Use `wg.Go(func() error { ... })` over `Add`/`Done`.** `errgroup.Group.Go` and `sync.WaitGroup.Go` (Go 1.25+) eliminate Add/Done mispairing bugs.
+- **Prefer limiters over worker pools.** Instead of N goroutines pulling from a channel, spawn freely but cap max-concurrent via a semaphore/limiter. Better stack traces, lower idle cost.
+- **Replace polling with notifications.** Sleep-check loops waste resources. Use a fence/barrier pattern: `sync.Once` + closed channel signals readiness without polling. Exception: external APIs you don't control.
+- **Avoid `sync.RWMutex`** unless benchmarks prove it helps. Reader lock acquisition mutates internal state, causing cache contention that often makes it slower than plain `sync.Mutex`.
+- **Place a mutex directly above the fields it guards** with a comment indicating the relationship.
+- **Name goroutines with `pprof.Labels`** for meaningful profiling output and stack traces.
+
 ## Testing
 
-- **Table-driven tests** with named subtests via `t.Run`.
+- **Name tests like bug reports.** `TestOrderService_Cancel_RefundsPartialShipment`, not `TestCancel` or `TestSuccess`. The name should tell you what broke without reading the body.
+- **Table-driven tests** with named subtests via `t.Run`. The loop body must be trivial (~10 lines, no branching). If you have `if tt.shouldX` conditionals, use separate subtests instead.
+- **Use `cmp.Diff`/`cmp.Equal`** for comparing structs, not `reflect.DeepEqual`. Compare full structures, not field-by-field.
+- **No assertion libraries.** No testify. Use `cmp` and standard `if` checks.
+- **Use `t.Cleanup()` over `defer`** for test resource teardown — it runs even after `t.FailNow()` and is scoped to the test, not the function.
 - **Mock interfaces, not concrete types.** Define interfaces where consumed.
 - **Integration tests behind build tags:** `//go:build integration`.
 - **`go test -race ./...` in CI.**
