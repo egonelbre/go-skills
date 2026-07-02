@@ -130,6 +130,12 @@ Callers must check `ctx.Err()` after the loop — cancellation can exit the loop
 - **Place a mutex directly above the fields it guards** with a comment indicating the relationship.
 - **Name goroutines with `pprof.Labels`** for meaningful profiling output and stack traces.
 
+## Logging
+
+- **Use `log/slog`** with key-value attributes. Not `log.Printf`, not `fmt.Println`, and no third-party loggers (zap, logrus) unless the project already uses one.
+- **No `fmt.Sprintf` in log messages.** Static message plus attributes: `slog.Info("order processed", "order_id", id)`.
+- **Log or return, never both** (repeated from Error Handling — this is load-bearing).
+
 ## Common Traps
 
 - **Typed nil in interface:** `var e *MyError; return e` yields a non-nil `error`. Return literal `nil`.
