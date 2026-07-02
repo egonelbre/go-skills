@@ -10,12 +10,22 @@ The base rules for all Go code: naming, package structure, construction, error h
 
 A delta on top of the base file for [Encore](https://encore.dev) apps: overrides where Encore's compiler constraints change a base rule, Encore-only additions, and the Encore API reference. It does not repeat base rules.
 
-## Usage
+## Install as a Claude Code skill
+
+```bash
+go run github.com/egonelbre/go-skills@latest install --global          # all projects (~/.claude/skills)
+go run github.com/egonelbre/go-skills@latest install --local           # current project (./.claude/skills)
+go run github.com/egonelbre/go-skills@latest install --local encore    # Encore variant, install explicitly
+```
+
+Or from a clone: `go run . install --global`. The default installs the `go-conventions` skill (base rules only). The `encore` argument installs the `encore-conventions` skill instead — it bundles the base rules plus the Encore overrides, so install it specifically in Encore projects; a project doesn't need both skills. Re-run to update.
+
+## Manual usage
 
 - Plain Go project → load `go-conventions.md`.
 - Encore project → load **both** files, base first. The Encore file is not self-contained; on conflicts, the Encore file wins.
 
-For Claude Code, reference the files from the project's `CLAUDE.md`:
+Instead of the skill, you can reference the files from the project's `CLAUDE.md`:
 
 ```markdown
 Follow the Go conventions in @path/to/go-conventions.md.
