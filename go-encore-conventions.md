@@ -122,7 +122,7 @@ Callers must check `ctx.Err()` after the loop — cancellation can exit the loop
 - **Never store a `context.Context` in a struct.** Pass it as the first parameter.
 - **`defer cancel()` immediately** after every `context.WithTimeout`/`WithCancel`/`WithDeadline`. No exceptions.
 - **Always use `*Context` variants:** `QueryContext`, `ExecContext`, `http.NewRequestWithContext`.
-- **`context.WithoutCancel`** (Go 1.21+) for non-Encore background work that must outlive the request (audit logs, async goroutines). Do not use for Encore inter-service calls — it breaks distributed tracing.
+- **`context.WithoutCancel`** for non-Encore background work that must outlive the request (audit logs, async goroutines). Do not use for Encore inter-service calls — it breaks distributed tracing.
 - **Context values only for request-scoped metadata** (trace ID, user ID). Never for function parameters, config, or dependencies. Use unexported key types. Encore handles trace propagation automatically.
 
 ## Logging
@@ -150,12 +150,15 @@ rlog.Error("payment failed", "order_id", orderID, "err", err)
 et.MockEndpoint(products.GetPrice, mockFunc)       // mock single endpoint
 et.MockService("products", &products.Service{...})  // mock entire service
 et.MockService[products.Interface]("products", &m{}) // type-safe mock
-et.NewTestDatabase()                                 // isolated test DB
-et.EnableServiceInstanceIsolation()                  // per-test instances
+et.NewTestDatabase()                                 // isolated, fully migrated test DB
+et.EnableServiceInstanceIsolation()                  // per-test instances (shared by default)
 et.SetCfg(cfg.SendEmails, true)                      // config override
 et.Topic(Signups).PublishedMessages()                // pub/sub assertions
 auth.WithContext(ctx, auth.UID("uid"), &data{})      // auth in tests
 ```
+
+- Mock an endpoint for all tests in a package by calling `et.MockEndpoint` in `TestMain`.
+- Test databases run in a separate cluster optimized for speed — no manual setup.
 
 ## Security
 
@@ -198,7 +201,7 @@ var secrets struct {
 func GetUser(ctx context.Context, id string) (*User, error) { ... }
 ```
 
-Access: `public`, `private`, `auth`. Path params `:name` (anywhere in the path), wildcards `*name` (must be the final segment).
+Access: `public` (anyone on the internet), `private` (app-internal + cron jobs), `auth` (public but requires valid authentication). Path params `:name` (anywhere in the path), wildcards `*name` (must be the final segment).
 
 Request locations: `header` tag, `query` (default GET/HEAD/DELETE), `json` body (default others).
 
@@ -244,7 +247,17 @@ func (r *MyRequest) Validate() error {
 func AuthHandler(ctx context.Context, token string) (auth.UID, *UserData, error) { ... }
 ```
 
-Structured params: `cookie`, `header`, `query` tags. Usage: `auth.UserID()`, `auth.Data()`.
+Structured params for cookies, headers, and query parameters:
+
+```go
+type MyAuthParams struct {
+    SessionCookie *http.Cookie `cookie:"session"`
+    ClientID      string       `query:"client_id"`
+    Authorization string       `header:"Authorization"`
+}
+```
+
+Usage in handlers: `auth.UserID()`, `auth.Data()`.
 
 `auth.UserID()` returns `(auth.UID, bool)`. In a `public` endpoint with no authenticated user it returns `("", false)` — check the bool, don't compare the UID against the empty string. Rely on it only in `auth` endpoints.
 
@@ -252,10 +265,14 @@ Structured params: `cookie`, `header`, `query` tags. Usage: `auth.UserID()`, `au
 
 ```go
 //encore:middleware global target=all
-func MyMiddleware(req middleware.Request, next middleware.Next) middleware.Response { ... }
+func TimeoutMiddleware(req middleware.Request, next middleware.Next) middleware.Response {
+    ctx, cancel := context.WithTimeout(req.Context(), 5*time.Second)
+    defer cancel()
+    return next(req.WithContext(ctx))
+}
 ```
 
-Targets: `target=all`, `target=tag:cache`. Global before service-specific, ordered by filename.
+Targets: `target=all`, `target=tag:cache`. Global before service-specific, ordered by filename. Can be a service method (`func (s *Service) MyMiddleware(...)`) for dependency injection. Do not use middleware for validation, logging, tracing, or metrics — Encore handles those automatically (see What Encore Handles above).
 
 ### Service Initialization
 
@@ -284,9 +301,14 @@ resp, err := hello.Ping(ctx, &hello.PingParams{Name: "World"})
 // SQL Database
 var tododb = sqldb.NewDatabase("todo", sqldb.DatabaseConfig{Migrations: "./migrations"})
 // Migrations: service/migrations/1_description.up.sql (sequential, no gaps, no down migrations)
-// Share across services: sqldb.Named("other-db")
+// Per-service databases by default. Share across services: sqldb.Named("other-db")
 
-// Caching
+// In handler code:
+_, err := tododb.Exec(ctx, `INSERT INTO items (id, title) VALUES ($1, $2)`, id, title)
+err = tododb.QueryRow(ctx, `SELECT id, title FROM items LIMIT 1`).Scan(&item.ID, &item.Title)
+// errors.Is(err, sqldb.ErrNoRows) for no results
+
+// Caching (Redis-based; keyspaces for strings, ints, floats, structs, sets, ordered lists)
 var cluster = cache.NewCluster("my-cache", cache.ClusterConfig{EvictionPolicy: cache.AllKeysLRU})
 var counter = cache.NewIntKeyspace[auth.UID](cluster, cache.KeyspaceConfig{
     KeyPattern: "requests/:key", DefaultExpiry: cache.ExpireIn(10 * time.Second),
@@ -296,6 +318,10 @@ var counter = cache.NewIntKeyspace[auth.UID](cluster, cache.KeyspaceConfig{
 var Signups = pubsub.NewTopic[*SignupEvent]("signups", pubsub.TopicConfig{
     DeliveryGuarantee: pubsub.AtLeastOnce,
 })
+// In handler code:
+messageID, err := Signups.Publish(ctx, &SignupEvent{UserID: id})
+
+// Subscribe (in the consuming service)
 var _ = pubsub.NewSubscription(user.Signups, "send-welcome-email",
     pubsub.SubscriptionConfig[*SignupEvent]{
         Handler:      SendWelcomeEmail,
@@ -313,8 +339,9 @@ var _ = pubsub.NewSubscription(user.Signups, "send-welcome-email",
 - Transactional outbox pattern via `outbox.Bind` for database + pub/sub consistency.
 
 ```go
-// Object Storage
+// Object Storage (cloud-agnostic: S3, GCS, S3-compatible)
 var pics = objects.NewBucket("profile-pictures", objects.BucketConfig{Versioned: false})
+// Operations: Upload, Download, List, Remove, Attrs, Exists
 
 // Cron Jobs
 var _ = cron.NewJob("welcome-email", cron.JobConfig{
@@ -334,8 +361,8 @@ type Config struct {
 var secrets struct { GitHubAPIToken string }
 
 // Metadata
-meta := encore.Meta()          // AppID, Environment
-req := encore.CurrentRequest() // Service, Endpoint, Path
+meta := encore.Meta()          // AppID, APIBaseURL, Environment, Build, Deploy
+req := encore.CurrentRequest() // Service, Endpoint, Path, StartTime
 ```
 
 ### CLI Quick Reference
@@ -344,6 +371,8 @@ req := encore.CurrentRequest() // Service, Endpoint, Path
 encore run                              # run app
 encore test ./...                       # test
 encore db shell <name>                  # psql shell
+encore db conn-uri <name>               # connection string
+encore db proxy                         # local proxy to databases
 encore db reset                         # reset databases
 encore secret set --type production X   # set secret
 encore gen client --lang=typescript     # generate API client

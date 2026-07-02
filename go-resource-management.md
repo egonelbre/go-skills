@@ -1,6 +1,6 @@
-# Go Resource Management
+# Go Resource and Data Management
 
-How to handle resource lifecycle, limits, and resilience.
+How to handle resource lifecycle, limits, resilience, and large datasets.
 
 ## Defer Close Immediately
 
@@ -76,6 +76,82 @@ func (p *ConnPool) Put(conn *Conn) {
 }
 ```
 
+## Iterators for Large Data
+
+Process large datasets without loading everything into memory:
+
+```go
+// Bad — loads all rows into memory
+func AllUsers(ctx context.Context, db *sql.DB) ([]User, error) {
+    rows, err := db.QueryContext(ctx, "SELECT * FROM users")
+    // ... scan all into slice
+}
+
+// Good — iterator yields one at a time
+func AllUsers(ctx context.Context, db *sql.DB) iter.Seq2[User, error] {
+    return func(yield func(User, error) bool) {
+        rows, err := db.QueryContext(ctx, "SELECT * FROM users")
+        if err != nil {
+            yield(User{}, err)
+            return
+        }
+        defer rows.Close()
+
+        for rows.Next() {
+            var u User
+            if err := rows.Scan(&u.ID, &u.Name, &u.Email); err != nil {
+                yield(User{}, err)
+                return
+            }
+            if !yield(u, nil) {
+                return
+            }
+        }
+        if err := rows.Err(); err != nil {
+            yield(User{}, err) // iteration ended early — surface it, don't truncate silently
+        }
+    }
+}
+```
+
+## Streaming Large Transfers
+
+When transferring large data between services (1M rows from DB to HTTP response), stream to prevent OOM:
+
+```go
+func (h *Handler) ExportUsers(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set("Content-Type", "application/json")
+    w.Write([]byte("["))
+
+    first := true
+    for user, err := range h.repo.AllUsers(r.Context()) {
+        if err != nil {
+            slog.Error("streaming user", "error", err)
+            return
+        }
+        if !first {
+            w.Write([]byte(","))
+        }
+        json.NewEncoder(w).Encode(user)
+        first = false
+    }
+
+    w.Write([]byte("]"))
+}
+```
+
+## string vs []byte vs []rune
+
+| Type     | Use when                                            |
+| -------- | --------------------------------------------------- |
+| `string` | Immutable text, display, map keys                   |
+| `[]byte` | Writing to `io.Writer`, building strings, mutations |
+| `[]rune` | `len()` must mean characters, not bytes             |
+
+Avoid repeated conversions — each one allocates. Stay in one type until you need the other.
+
+Use `strings.Builder` for concatenation in loops.
+
 ## Retry with Context
 
 Write a reusable retry helper rather than inlining retry logic at each call site. The retry mechanics (backoff, context checking, max attempts) are the same everywhere — duplicating them invites subtle bugs.
@@ -120,7 +196,7 @@ if err == nil && ctx.Err() != nil {
 }
 ```
 
-## Cleanup (Go 1.24+)
+## Cleanup
 
 Prefer `runtime.AddCleanup` over `runtime.SetFinalizer` — multiple cleanups per object, no resurrection risk, works with cycles:
 

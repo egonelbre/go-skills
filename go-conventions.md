@@ -93,7 +93,7 @@ Callers must check `ctx.Err()` after the loop — cancellation can exit the loop
 
 - **Propagate the same context** through the entire call chain. Never create `context.Background()` mid-request.
 - **Always use `*Context` variants:** `QueryContext`, `ExecContext`, `http.NewRequestWithContext`.
-- **`context.WithoutCancel`** (Go 1.21+) for background work that must outlive the request (audit logs, async tasks).
+- **`context.WithoutCancel`** for background work that must outlive the request (audit logs, async tasks).
 - **Context values only for request-scoped metadata** (trace ID, user ID). Never for function parameters, config, or dependencies. Use unexported key types.
 
 ## Concurrency
@@ -108,7 +108,7 @@ Callers must check `ctx.Err()` after the loop — cancellation can exit the loop
 - **Start goroutines in the caller, not the callee.** Constructors and functions should not secretly spawn goroutines. The caller who writes `go` owns the lifecycle.
 - **Signal channels use `chan struct{}`**, broadcast via `close(done)`. Never `chan bool`.
 - **Every goroutine must have a known shutdown path.** A `go` statement without a corresponding wait mechanism is a bug: unclear close timing, panics on closed resources, undetectable hangs. Use `errgroup.Group` over raw `sync.WaitGroup` — it pairs Add/Done automatically, propagates the first error, and supports `SetLimit()`.
-- **Use `g.Go(...)` over `Add`/`Done`.** `errgroup.Group.Go(func() error { ... })` — and `sync.WaitGroup.Go(func() { ... })` on Go 1.25+ — eliminate Add/Done mispairing bugs.
+- **Use `g.Go(...)` over `Add`/`Done`.** `errgroup.Group.Go(func() error { ... })` — and `sync.WaitGroup.Go(func() { ... })` — eliminate Add/Done mispairing bugs.
 - **Prefer limiters over worker pools.** Instead of N goroutines pulling from a channel, spawn freely but cap max-concurrent via a semaphore/limiter. Better stack traces, lower idle cost.
 - **Replace polling with notifications.** Sleep-check loops waste resources. Use a fence/barrier pattern: `sync.Once` + closed channel signals readiness without polling. Exception: external APIs you don't control.
 - **Avoid `sync.RWMutex`** unless benchmarks prove it helps. Reader lock acquisition mutates internal state, causing cache contention that often makes it slower than plain `sync.Mutex`.

@@ -101,7 +101,7 @@ if errors.As(err, &ve) {
 
 ### Combining Independent Errors
 
-`errors.Join` (Go 1.20+) combines multiple errors. Works with `errors.Is` and `errors.As`:
+`errors.Join` combines multiple errors. Works with `errors.Is` and `errors.As`:
 
 ```go
 func validateUser(u User) error {

@@ -84,7 +84,7 @@ for i, item := range items {
 
 ## Background Work That Outlives a Request
 
-`context.WithoutCancel` (Go 1.21+) preserves context values but detaches cancellation — use for audit logs, async tasks that must complete:
+`context.WithoutCancel` preserves context values but detaches cancellation — use for audit logs, async tasks that must complete:
 
 ```go
 // h.tasks is an errgroup.Group owned by the server, waited on at shutdown —

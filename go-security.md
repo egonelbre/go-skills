@@ -85,7 +85,7 @@ func safePath(base, userInput string) (string, error) {
 }
 ```
 
-Go 1.24+ provides `os.Root` for scoped filesystem access.
+Prefer `os.Root` for scoped filesystem access when the API fits.
 
 ## Secrets Management
 
