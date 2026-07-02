@@ -2,11 +2,11 @@
 
 LLM-facing convention files for Go projects. All rules assume Go 1.25+ and cover only items that override or disambiguate LLM defaults.
 
-### [go-conventions.md](go-conventions.md)
+### [go-conventions.md](skills/go/go-conventions.md)
 
 The base rules for all Go code: naming, package structure, construction, error handling, resources, context, concurrency, logging, common traps, testing, security. Every rule lives here and only here.
 
-### [encore-conventions.md](encore-conventions.md)
+### [encore-conventions.md](skills/encore/encore-conventions.md)
 
 A delta on top of the base file for [Encore](https://encore.dev) apps: overrides where Encore's compiler constraints change a base rule, Encore-only additions, and the Encore API reference. It does not repeat base rules.
 

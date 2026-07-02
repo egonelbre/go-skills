@@ -7,11 +7,12 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path"
 	"path/filepath"
 )
 
-//go:embed go-conventions.md encore-conventions.md
-var conventionFiles embed.FS
+//go:embed skills
+var skillsFS embed.FS
 
 const usage = `usage:
   go run . install --global [encore]   install for all projects (~/.claude/skills)
@@ -21,39 +22,21 @@ Installs the go-conventions skill. With "encore", installs the
 encore-conventions skill instead (bundles the base rules).`
 
 type skill struct {
-	name    string
-	skillMD string
-	files   []string
+	name string   // installed skill directory name
+	srcs []string // embedded files to copy, flattened into the skill directory
 }
 
 var goSkill = skill{
 	name: "go-conventions",
-	skillMD: `---
-name: go-conventions
-description: Go coding conventions. Use when writing, reviewing, or refactoring Go code.
----
-
-# Go Conventions
-
-Read [go-conventions.md](go-conventions.md) and apply its rules to all Go code.
-`,
-	files: []string{"go-conventions.md"},
+	srcs: []string{"skills/go/SKILL.md", "skills/go/go-conventions.md"},
 }
 
+// The Encore skill bundles the base rules so it is self-contained;
+// its SKILL.md and encore-conventions.md reference go-conventions.md
+// as a sibling file.
 var encoreSkill = skill{
 	name: "encore-conventions",
-	skillMD: `---
-name: encore-conventions
-description: Go coding conventions with Encore framework overrides. Use when writing, reviewing, or refactoring Go code in an Encore app.
----
-
-# Encore Conventions
-
-Read [go-conventions.md](go-conventions.md) and apply its rules to all Go code.
-
-Then read [encore-conventions.md](encore-conventions.md) — it overrides and extends the base rules, and wins on conflict.
-`,
-	files: []string{"go-conventions.md", "encore-conventions.md"},
+	srcs: []string{"skills/encore/SKILL.md", "skills/encore/encore-conventions.md", "skills/go/go-conventions.md"},
 }
 
 func main() {
@@ -106,15 +89,12 @@ func install(dir string, sk skill) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(sk.skillMD), 0o644); err != nil {
-		return err
-	}
-	for _, name := range sk.files {
-		data, err := conventionFiles.ReadFile(name)
+	for _, src := range sk.srcs {
+		data, err := skillsFS.ReadFile(src)
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, path.Base(src)), data, 0o644); err != nil {
 			return err
 		}
 	}
