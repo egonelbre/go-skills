@@ -18,7 +18,7 @@ go run github.com/egonelbre/go-skills@latest install --local           # current
 go run github.com/egonelbre/go-skills@latest install --local encore    # Encore variant, install explicitly
 ```
 
-Or from a clone: `go run . install --global`. The default installs the `go-conventions` skill (base rules only). The `encore` argument installs the `encore-conventions` skill instead — it bundles the base rules plus the Encore overrides, so install it specifically in Encore projects; a project doesn't need both skills. Re-run to update.
+Or from a clone: `go run . install --global`. The default installs the `go-conventions` skill (base rules only). The `encore` argument installs the `encore-conventions` skill instead — the installer merges the base rules and the Encore overrides section-by-section into a single `encore-conventions.md`, so install it specifically in Encore projects; a project doesn't need both skills. Re-run to update.
 
 ## Manual usage
 

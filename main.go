@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"path"
 	"path/filepath"
+	"strings"
 )
 
 //go:embed skills
@@ -19,25 +19,8 @@ const usage = `usage:
   go run . install --local [encore]    install for the current project (./.claude/skills)
 
 Installs the go-conventions skill. With "encore", installs the
-encore-conventions skill instead (bundles the base rules).`
-
-type skill struct {
-	name string   // installed skill directory name
-	srcs []string // embedded files to copy, flattened into the skill directory
-}
-
-var goSkill = skill{
-	name: "go-conventions",
-	srcs: []string{"skills/go/SKILL.md", "skills/go/go-conventions.md"},
-}
-
-// The Encore skill bundles the base rules so it is self-contained;
-// its SKILL.md and encore-conventions.md reference go-conventions.md
-// as a sibling file.
-var encoreSkill = skill{
-	name: "encore-conventions",
-	srcs: []string{"skills/encore/SKILL.md", "skills/encore/encore-conventions.md", "skills/go/go-conventions.md"},
-}
+encore-conventions skill instead (base rules merged with the Encore
+overrides into a single file).`
 
 func main() {
 	log.SetFlags(0)
@@ -51,12 +34,12 @@ func run(args []string) error {
 		return errors.New(usage)
 	}
 
-	sk := goSkill
+	name := "go-conventions"
 	if len(args) == 3 {
 		if args[2] != "encore" {
 			return errors.New(usage)
 		}
-		sk = encoreSkill
+		name = "encore-conventions"
 	}
 
 	var dir string
@@ -66,14 +49,18 @@ func run(args []string) error {
 		if err != nil {
 			return fmt.Errorf("finding home directory: %w", err)
 		}
-		dir = filepath.Join(home, ".claude", "skills", sk.name)
+		dir = filepath.Join(home, ".claude", "skills", name)
 	case "--local":
-		dir = filepath.Join(".claude", "skills", sk.name)
+		dir = filepath.Join(".claude", "skills", name)
 	default:
 		return errors.New(usage)
 	}
 
-	if err := install(dir, sk); err != nil {
+	files, err := skillFiles(name)
+	if err != nil {
+		return err
+	}
+	if err := install(dir, files); err != nil {
 		return fmt.Errorf("installing skill: %w", err)
 	}
 
@@ -81,22 +68,134 @@ func run(args []string) error {
 	if err != nil {
 		abs = dir
 	}
-	fmt.Printf("installed skill %q to %s\n", sk.name, abs)
+	fmt.Printf("installed skill %q to %s\n", name, abs)
 	return nil
 }
 
-func install(dir string, sk skill) error {
+// skillFiles returns the file set to install, keyed by destination name.
+func skillFiles(name string) (map[string][]byte, error) {
+	base, err := skillsFS.ReadFile("skills/go/go-conventions.md")
+	if err != nil {
+		return nil, err
+	}
+
+	switch name {
+	case "go-conventions":
+		skillMD, err := skillsFS.ReadFile("skills/go/SKILL.md")
+		if err != nil {
+			return nil, err
+		}
+		return map[string][]byte{
+			"SKILL.md":          skillMD,
+			"go-conventions.md": base,
+		}, nil
+
+	case "encore-conventions":
+		skillMD, err := skillsFS.ReadFile("skills/encore/SKILL.md")
+		if err != nil {
+			return nil, err
+		}
+		delta, err := skillsFS.ReadFile("skills/encore/encore-conventions.md")
+		if err != nil {
+			return nil, err
+		}
+		return map[string][]byte{
+			"SKILL.md":              skillMD,
+			"encore-conventions.md": mergeConventions(string(base), string(delta)),
+		}, nil
+	}
+	return nil, fmt.Errorf("unknown skill %q", name)
+}
+
+func install(dir string, files map[string][]byte) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	for _, src := range sk.srcs {
-		data, err := skillsFS.ReadFile(src)
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(filepath.Join(dir, path.Base(src)), data, 0o644); err != nil {
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+type section struct {
+	title string // the "## ..." heading line, "" for the preamble
+	body  []string
+}
+
+// mergeConventions merges the Encore delta into the base rules: delta
+// sections are appended to the base section with the same title, and
+// sections without a base counterpart (e.g. the Encore API reference)
+// are appended at the end. The delta's preamble (title and loading
+// instructions) is dropped.
+func mergeConventions(base, delta string) []byte {
+	baseSecs := splitSections(base)
+	deltaSecs := splitSections(delta)
+
+	baseSecs[0].body = []string{
+		"",
+		"Go coding conventions merged with Encore framework overrides.",
+		"Where a rule below is marked as an override, it replaces the general rule for Encore apps.",
+	}
+
+	for _, d := range deltaSecs[1:] { // [0] is the delta preamble, dropped
+		merged := false
+		for i := range baseSecs {
+			if baseSecs[i].title == d.title {
+				baseSecs[i].body = append(trimBlank(baseSecs[i].body), "")
+				baseSecs[i].body = append(baseSecs[i].body, trimBlank(d.body)...)
+				merged = true
+				break
+			}
+		}
+		if !merged {
+			baseSecs = append(baseSecs, d)
+		}
+	}
+
+	var out strings.Builder
+	out.WriteString("# Go + Encore Conventions\n\n")
+	for _, s := range baseSecs {
+		if s.title != "" {
+			out.WriteString(s.title)
+			out.WriteString("\n\n")
+		}
+		for _, line := range trimBlank(s.body) {
+			out.WriteString(line)
+			out.WriteString("\n")
+		}
+		out.WriteString("\n")
+	}
+	return []byte(strings.TrimRight(out.String(), "\n") + "\n")
+}
+
+// splitSections splits markdown into a preamble (index 0, everything
+// before the first "## " heading) and one section per "## " heading.
+func splitSections(doc string) []section {
+	secs := []section{{}}
+	inCode := false
+	for line := range strings.SplitSeq(doc, "\n") {
+		if strings.HasPrefix(line, "```") {
+			inCode = !inCode
+		}
+		if !inCode && strings.HasPrefix(line, "## ") {
+			// flush: heading starts a new section whose body follows it
+			secs[len(secs)-1].body = trimBlank(secs[len(secs)-1].body)
+			secs = append(secs, section{title: line})
+			continue
+		}
+		secs[len(secs)-1].body = append(secs[len(secs)-1].body, line)
+	}
+	return secs
+}
+
+func trimBlank(lines []string) []string {
+	for len(lines) > 0 && strings.TrimSpace(lines[0]) == "" {
+		lines = lines[1:]
+	}
+	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+		lines = lines[:len(lines)-1]
+	}
+	return lines
 }

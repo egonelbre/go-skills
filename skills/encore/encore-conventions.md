@@ -8,7 +8,7 @@ Encore-specific overrides and extensions to [go-conventions.md](go-conventions.m
 
 - **Each service is a package.** A package becomes a service the moment it defines an `//encore:api` endpoint. Package name = service name. Sub-packages are internal to the service — they cannot define endpoints.
 - **No root vocabulary package** (overrides the base rule). The `//encore:api` annotations define service contracts. Shared domain types (if any) live in a plain package with no endpoints.
-- **No `main.go` or `cmd/` directory** — Encore generates the entry point. The registry/blank-import pattern from the base file does not apply.
+- **No `main.go` or `cmd/` directory** — Encore generates the entry point. The registry/blank-import pattern does not apply — there is no `main`.
 - **Inter-service communication goes through API calls**, never direct imports of another service's internals. Break service-level cycles with pub/sub instead of mutual API calls.
 - **System directories** group related services with no runtime behavior: `payments/billing/`, `payments/invoice/`.
 - **Interface placement for mocking** (extends "define interfaces where consumed"): for Encore services that need type-safe mocking, define a `ServiceName.Interface` in the service package for use with `et.MockService[T]` — but only when actually writing such a test, not speculatively.
@@ -21,7 +21,7 @@ Encore-specific overrides and extensions to [go-conventions.md](go-conventions.m
 
 ## Error Handling
 
-- **Never wrap `*errs.Error` with `fmt.Errorf`** — it destroys the structured error code and HTTP status mapping. Return `*errs.Error` values directly through the entire Encore call chain. The base file's "wrap at each layer" rule applies only to plain `error` values.
+- **Never wrap `*errs.Error` with `fmt.Errorf`** — it destroys the structured error code and HTTP status mapping. Return `*errs.Error` values directly through the entire Encore call chain. The base "wrap at each layer" rule applies only to plain `error` values.
 
 ```go
 // WRONG — destroys the NotFound → 404 mapping:
@@ -31,7 +31,7 @@ return fmt.Errorf("getting user: %w", &errs.Error{Code: errs.NotFound, Message: 
 return &errs.Error{Code: errs.NotFound, Message: "user not found"}
 ```
 
-- **Translate internal errors to `*errs.Error` at the endpoint boundary.** Internally, follow the base file's error rules (sentinels, custom types, `%w`).
+- **Translate internal errors to `*errs.Error` at the endpoint boundary.** Internally, follow the base error rules (sentinels, custom types, `%w`).
 - **Inter-service errors preserve their code.** When service A calls service B and B returns `errs.NotFound`, A receives a `*errs.Error` with the same code. Check with `errors.As`, not string matching. Do not re-wrap before returning from an endpoint.
 - **Use `sqldb.ErrNoRows`, not `sql.ErrNoRows`,** for Encore databases.
 - **`errs.Error.Message` is the user-facing message** (specializes "never expose technical errors") — keep it domain-level ("board not found"), never technical ("sql: no rows in result set"). Attach IDs via `Meta`, not the message.
@@ -49,7 +49,7 @@ Codes: OK, Canceled, Unknown, InvalidArgument, NotFound, AlreadyExists, Permissi
 
 ## Logging
 
-- **Use `rlog` (`encore.dev/rlog`) for all logging** (overrides the base file's `slog`). It integrates with Encore's tracing and structured logging automatically. `log.Printf`, `fmt.Println`, and `slog` bypass Encore's trace correlation.
+- **Use `rlog` (`encore.dev/rlog`) for all logging** (overrides the base `slog` rule). It integrates with Encore's tracing and structured logging automatically. `log.Printf`, `fmt.Println`, and `slog` bypass Encore's trace correlation.
 
 ```go
 rlog.Info("order processed", "order_id", orderID, "total", total)
@@ -99,8 +99,6 @@ var secrets struct {
 // Local override: .secrets.local.cue
 ```
 
----
-
 ## What Encore Handles (Do Not Reimplement)
 
 - **No `main.go` or `cmd/` directory.** Encore generates the entry point from `//encore:api` annotations.
@@ -112,8 +110,6 @@ var secrets struct {
 - **No manual request logging, tracing, or metrics middleware.** Encore instruments all endpoints automatically. Do not add middleware for these concerns.
 - **Do not duplicate `Validate()` logic in handler bodies.** Encore calls `Validate()` before the handler runs. Re-checking the same conditions is dead code.
 - **Prefer stdlib and Encore built-ins over third-party libraries** unless explicitly instructed otherwise.
-
----
 
 ## Encore API Reference
 

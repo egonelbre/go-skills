@@ -5,6 +5,4 @@ description: Go coding conventions with Encore framework overrides. Use when wri
 
 # Encore Conventions
 
-Read [go-conventions.md](go-conventions.md) and apply its rules to all Go code.
-
-Then read [encore-conventions.md](encore-conventions.md) — it overrides and extends the base rules, and wins on conflict.
+Read [encore-conventions.md](encore-conventions.md) and apply its rules to all Go code. It contains the base Go conventions merged with the Encore-specific overrides; rules marked as overrides replace the general rule.
