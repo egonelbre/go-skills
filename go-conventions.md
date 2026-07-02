@@ -31,6 +31,7 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 - **Accept interfaces, return structs.** Never return interfaces from constructors.
 - **Dependencies flow one direction:** cmd → features → framework → root types → utilities. No cycles. Cross-cutting packages (errors, logging, config) sit at the bottom — they must never import domain packages.
 - **Name packages as singular nouns** describing contents: `user`, `blog`, `access`. Never `utils`, `helpers`, `common`, `base`, `manager`.
+- **Helpers belong with the concept they serve.** A date formatter for invoices belongs in `invoice`. If a helper is genuinely cross-cutting, inline it at the call site first; extract only when at least two packages need it.
 - **Right-size:** describable in one sentence without "and." Below ~30K LOC total, fewer packages is better. Don't create a package for a single type. Three similar lines > premature abstraction.
 
 **Before creating a new package, check:**
@@ -44,10 +45,10 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 
 - **Functional options** for constructors with optional config. Return `error` from options when validation can fail.
 - **Avoid `init()`.** Use explicit constructors. `init()` is acceptable only for driver/codec registration.
-- **Enums: reserve zero for a sentinel.** Define `Unknown`/`Invalid` at 0 so uninitialized values are visibly invalid; real values start at 1. When stored in a database, use explicit numbers — `iota` values shift when reordering.
+- **Enums: reserve zero for a sentinel.** Define `Unknown`/`Invalid` at 0 so uninitialized values are visibly invalid; real values start at 1. When stored in a database, use explicit numbers — `iota` values shift when reordering. Implement `String()` and `MarshalJSON`/`UnmarshalJSON` on enums that appear in API responses or logs — otherwise they serialize as integers.
 - **Explicit over implicit.** Dependencies visible in signatures, not globals.
 - **Make illegal states unrepresentable** with types — validated `Email` struct over raw `string`.
-- **Nil slices over empty slices.** Prefer `var s []T` over `s := []T{}`. Use `len(s)` to check emptiness, not `s == nil`.
+- **Nil slices over empty slices.** Prefer `var s []T` over `s := []T{}`. Use `len(s)` to check emptiness, not `s == nil`. Exception: in JSON API responses, nil serializes as `null` and empty as `[]` — choose deliberately.
 - **Avoid `bool` parameters.** `func Start(dryRun bool, verbose bool)` is unreadable at call sites. Use named types, constants, or functional options.
 - **Verify interface compliance at compile time:** `var _ Interface = (*Type)(nil)`.
 - **Keep interfaces small (1–3 methods).** Compose larger ones from small pieces.
