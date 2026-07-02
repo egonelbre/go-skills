@@ -23,7 +23,9 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 
 - **Feature-based grouping over classification.** No `models/`, `controllers/`, `views/`. Each package owns a complete slice of functionality. Ask: "when I change feature X, which files do I touch?" Those belong together.
 - **Root package defines vocabulary only** — core types, interfaces, constants. No implementation. But only promote an interface to root when multiple packages abstract over multiple implementations. One interface, one implementation → keep them together.
-- **Multiple implementations as sub-packages.** When one interface has several implementations, the parent names the concept and children name the variant: `store/inprocess/`, `store/remote/`, `store/storecache/`. Variants import the root interface, never each other.
+- **Multiple implementations as sub-packages.** When one interface has several implementations, the parent names the concept and children name the variant: `store/inprocess/`, `store/remote/`, `store/storecache/`. Variants import the root interface, never each other. Decorators (caching, permissions, logging) are also sub-packages — they wrap the interface without knowing which implementation is inside.
+- **When two packages need each other**, they're either one package or they need a shared interface in a third. Don't fight the cycle with tricks.
+- **Registry pattern only for genuine pluggability:** a registry package defines `Register()`/`Lookup()` and nothing else; implementations call `Register()` in `init()`; `main` selects them via blank imports. Use sparingly — most projects don't need it.
 - **Don't create interfaces prematurely.** Start concrete. Extract an interface when a second consumer or test mock demands it.
 - **Define interfaces where consumed**, not where implemented.
 - **Accept interfaces, return structs.** Never return interfaces from constructors.
