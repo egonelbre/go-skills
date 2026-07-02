@@ -48,15 +48,20 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 - **Nil slices over empty slices.** Prefer `var s []T` over `s := []T{}`. Use `len(s)` to check emptiness, not `s == nil`.
 - **Avoid `bool` parameters.** `func Start(dryRun bool, verbose bool)` is unreadable at call sites. Use named types, constants, or functional options.
 - **Verify interface compliance at compile time:** `var _ Interface = (*Type)(nil)`.
+- **Keep interfaces small (1–3 methods).** Compose larger ones from small pieces.
+- **Compile regexps once** at package level with `regexp.MustCompile`, not per call.
 - **Pointer receivers** when method mutates, struct is large, or has sync types. Be consistent across all methods of a type.
 - **Prefer stdlib over third-party.** If stdlib can do it in under 100 lines, write it yourself. Don't import a library for what `strings`, `slices`, `net/http`, or `encoding/json` already provide.
 
 ## Error Handling
 
+- **Never discard errors with `_`.** Always check, or explicitly document why ignoring is safe.
 - **Single handling rule:** log or return, never both.
+- **Pick the error kind deliberately:** sentinel (`var ErrX = errors.New(...)`) when callers match a condition; custom type implementing `Unwrap() error` when callers extract structured data; plain `fmt.Errorf` otherwise.
 - **Wrap at each layer:** `fmt.Errorf("getting user: %w", err)`. Default to `%w`. At public API boundaries, consider whether to use `%v` instead — `%w` makes the wrapped error type part of your public API.
 - **Wrapping must add new information.** If the underlying error already says `open settings.txt: no such file`, don't wrap with `"could not open settings.txt"`. Add context the caller doesn't have. Never wrap with only `"failed to X"` — that restates the error without adding value.
 - **Use `errors.Is`/`errors.As`**, never `==` or type assertion on wrapped errors.
+- **`errors.Join`** to combine independent errors (e.g., accumulated validation failures). The result works with `errors.Is`/`errors.As`.
 - **Use `%q` for strings** in error messages and logs — handles empty strings and control characters cleanly.
 - **Low-cardinality error messages.** Don't interpolate IDs/paths into error strings — attach as `slog` attributes at the log site.
 - **Error strings lowercase**, no trailing punctuation.
@@ -68,6 +73,10 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 - **`defer Close()` immediately** after opening.
 - **Timeout every external call** with `context.WithTimeout`.
 - **Limit everything** — pool sizes, queue depths, buffers. Unbounded resources grow until crash.
+- **Stream large datasets** — return `iter.Seq2[T, error]` or write directly to the response instead of accumulating slices. In iterators over `sql.Rows`, yield `rows.Err()` after the loop — otherwise early termination silently truncates.
+- **Stay in one string type** — `string` ↔ `[]byte` conversions allocate. Use `strings.Builder` for concatenation in loops; `[]rune` only when `len()` must count code points.
+- **`runtime.AddCleanup` over `runtime.SetFinalizer`** — multiple cleanups per object, no resurrection risk, works with cycles.
+- **`defer f.Close()` without checking the error is fine for reads.** For writable files, check the `Close()` error — it can carry the final write failure.
 - **Retry via reusable helper** returning `iter.Seq[int]`, not inline retry loops:
 
 ```go
@@ -92,6 +101,9 @@ Callers must check `ctx.Err()` after the loop — cancellation can exit the loop
 ## Context
 
 - **Propagate the same context** through the entire call chain. Never create `context.Background()` mid-request.
+- **`defer cancel()` immediately** after every `context.WithTimeout`/`WithCancel`/`WithDeadline`. No exceptions.
+- **Never store a `context.Context` in a struct.** Pass it as the first parameter, named `ctx`.
+- **Never pass a nil context** — use `context.TODO()` where plumbing isn't done yet.
 - **Always use `*Context` variants:** `QueryContext`, `ExecContext`, `http.NewRequestWithContext`.
 - **`context.WithoutCancel`** for background work that must outlive the request (audit logs, async tasks).
 - **Context values only for request-scoped metadata** (trace ID, user ID). Never for function parameters, config, or dependencies. Use unexported key types.
@@ -115,6 +127,25 @@ Callers must check `ctx.Err()` after the loop — cancellation can exit the loop
 - **Place a mutex directly above the fields it guards** with a comment indicating the relationship.
 - **Name goroutines with `pprof.Labels`** for meaningful profiling output and stack traces.
 
+## Common Traps
+
+- **Typed nil in interface:** `var e *MyError; return e` yields a non-nil `error`. Return literal `nil`.
+- **Nil maps panic on write.** Initialize with `make` or lazy-init in methods. (Nil maps/slices are safe to read, range, and `append`.)
+- **Slice aliasing:** `append` reuses the backing array when capacity allows — the result can share memory with the input. Force a copy with `s[:len(s):len(s)]` or `slices.Clone`; return defensive copies from exported functions.
+- **Shadowing with `:=`:** `result, err := f()` inside a block creates a new `err`, silently breaking outer error handling.
+- **`defer` in a loop** runs at function exit, accumulating resources — extract the loop body into a function. Defer arguments are evaluated at `defer` time, not at call time.
+- **Integer conversions truncate silently** — bounds-check before narrowing (`math.MaxInt32`). Compare floats with an epsilon, never `==`. Guard against division by zero.
+- **Type assertions: always comma-ok** — `v, ok := x.(T)`; the bare form panics.
+- **Concurrent map access is a fatal runtime error** — not recoverable with `recover()`. Guard with a mutex.
+- **Never copy sync types** (`Mutex`, `WaitGroup`, `Once`) — use pointer receivers and pass by pointer.
+- **JSON:** numbers decode into `any` as `float64`; unexported fields are silently ignored — no error.
+- **`time.Time`: compare with `.Equal()`**, never `==` — `==` includes the monotonic clock reading.
+- **`os.Exit`/`log.Fatal` skip defers** — return an error from a `run()` helper and exit only in `main`.
+- **`break` inside `select` doesn't exit the enclosing loop** — use a labeled `break loop`.
+- **`return` after `http.Error()`** — writing an error response doesn't stop the handler.
+- **`WaitGroup.Add` before launching the goroutine**, never inside it.
+- **`strings.Trim` strips character sets, not substrings** — use `TrimPrefix`/`TrimSuffix`.
+
 ## Testing
 
 - **Name tests like bug reports.** `TestOrderService_Cancel_RefundsPartialShipment`, not `TestCancel` or `TestSuccess`. The name should tell you what broke without reading the body.
@@ -123,7 +154,9 @@ Callers must check `ctx.Err()` after the loop — cancellation can exit the loop
 - **No assertion libraries.** No testify. Use `cmp` and standard `if` checks.
 - **Use `t.Cleanup()` over `defer`** for test resource teardown — it runs even after `t.FailNow()` and is scoped to the test, not the function.
 - **Mock interfaces, not concrete types.** Define interfaces where consumed.
-- **Integration tests behind build tags:** `//go:build integration`.
+- **Test observable behavior, not implementation details.** Tests must not depend on execution order.
+- **`t.Helper()` in test helpers** so failures report the caller's line; **`t.Parallel()`** for independent tests.
+- **Integration tests behind build tags:** `//go:build integration`. Keep unit tests fast (< 1ms).
 - **`go test -race ./...` in CI.**
 
 ## Security
@@ -132,5 +165,10 @@ Callers must check `ctx.Err()` after the loop — cancellation can exit the loop
 - **`exec.Command` with separate args**, never `sh -c` with concatenated input.
 - **`html/template`** for HTML output, never raw string formatting.
 - **`crypto/rand`** for tokens/keys, never `math/rand`.
-- **Never hardcode secrets.** Load from environment or secret manager.
+- **AES-GCM for encryption** (authenticated) — never ECB, never CBC alone.
+- **bcrypt or argon2id for passwords** — never MD5/SHA1/plain SHA-256.
+- **`crypto/subtle.ConstantTimeCompare`** for comparing secrets — `==` leaks timing.
+- **Path traversal:** use `os.Root` for scoped filesystem access, or verify the joined path still has the base directory as a prefix — `filepath.Join` cleans but doesn't confine.
+- **Never hardcode secrets.** Load from environment or secret manager. `.gitignore` must exclude `.env`, `*.key`, `*.pem`.
 - **Never expose technical errors to users.** Generic messages; log details server-side.
+- **`govulncheck ./...` in CI** for known vulnerabilities in dependencies.

@@ -49,6 +49,8 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 - **Make illegal states unrepresentable** with types — validated `Email` struct over raw `string`.
 - **Pointer receivers** when method mutates, struct is large, or has sync types. Be consistent across all methods of a type.
 - **Nil vs empty slices matter for JSON.** `var s []T` (nil) serializes as `null`; `s := []T{}` (empty) serializes as `[]`. Choose deliberately in API response types.
+- **Keep interfaces small (1–3 methods).** Compose larger ones from small pieces.
+- **Compile regexps once** at package level with `regexp.MustCompile`, not per call.
 
 ## Error Handling
 
@@ -67,6 +69,8 @@ return &errs.Error{Code: errs.NotFound, Message: "user not found"}
 
 - **Inter-service errors preserve their code.** When service A calls service B and B returns `errs.NotFound`, A receives a `*errs.Error` with the same code. Check with `errors.As`, not string matching. Do not re-wrap before returning from an endpoint.
 - **Use `errors.Is`/`errors.As`**, never `==` or type assertion on wrapped errors. For Encore databases, use `sqldb.ErrNoRows` not `sql.ErrNoRows`.
+- **For internal (non-endpoint) errors, pick the kind deliberately:** sentinel (`var ErrX = errors.New(...)`) when callers match a condition; custom type implementing `Unwrap() error` when callers extract structured data; plain `fmt.Errorf` otherwise. Translate to `*errs.Error` at the endpoint boundary.
+- **`errors.Join`** to combine independent errors (e.g., accumulated validation failures). The result works with `errors.Is`/`errors.As`.
 - **Low-cardinality error messages.** Don't interpolate IDs/paths into error strings — attach as `rlog` attributes at the log site.
 - **Error strings lowercase**, no trailing punctuation.
 - **Panic only for bugs** — violated invariants, `Must*` at init time. Never for expected failures.
@@ -89,6 +93,10 @@ Codes: OK, Canceled, Unknown, InvalidArgument, NotFound, AlreadyExists, Permissi
 - **`defer Close()` immediately** after opening.
 - **Timeout every external call** with `context.WithTimeout`.
 - **Limit everything** — pool sizes, queue depths, buffers. Unbounded resources grow until crash.
+- **Stream large datasets** — return `iter.Seq2[T, error]` or use a raw endpoint that writes directly to the response instead of accumulating slices. In iterators over rows, yield `rows.Err()` after the loop — otherwise early termination silently truncates.
+- **Stay in one string type** — `string` ↔ `[]byte` conversions allocate. Use `strings.Builder` for concatenation in loops; `[]rune` only when `len()` must count code points.
+- **`runtime.AddCleanup` over `runtime.SetFinalizer`** — multiple cleanups per object, no resurrection risk, works with cycles.
+- **`defer f.Close()` without checking the error is fine for reads.** For writable files, check the `Close()` error — it can carry the final write failure.
 - **Retry via reusable helper** returning `iter.Seq[int]`, not inline retry loops:
 
 ```go
@@ -119,7 +127,8 @@ Callers must check `ctx.Err()` after the loop — cancellation can exit the loop
 ## Context
 
 - **Propagate the same context** through the entire call chain. Never create `context.Background()` mid-request. Encore propagates context automatically for inter-service calls.
-- **Never store a `context.Context` in a struct.** Pass it as the first parameter.
+- **Never store a `context.Context` in a struct.** Pass it as the first parameter, named `ctx`.
+- **Never pass a nil context** — use `context.TODO()` where plumbing isn't done yet.
 - **`defer cancel()` immediately** after every `context.WithTimeout`/`WithCancel`/`WithDeadline`. No exceptions.
 - **Always use `*Context` variants:** `QueryContext`, `ExecContext`, `http.NewRequestWithContext`.
 - **`context.WithoutCancel`** for non-Encore background work that must outlive the request (audit logs, async goroutines). Do not use for Encore inter-service calls — it breaks distributed tracing.
@@ -138,10 +147,30 @@ rlog.Error("payment failed", "order_id", orderID, "err", err)
 - **No `fmt.Sprintf` in log messages.** Use key-value attributes directly.
 - **Log or return, never both** (repeated from Error Handling — this is load-bearing).
 
+## Common Traps
+
+- **Typed nil in interface:** `var e *MyError; return e` yields a non-nil `error`. Return literal `nil`.
+- **Nil maps panic on write.** Initialize with `make` or lazy-init in methods. (Nil maps/slices are safe to read, range, and `append`.)
+- **Slice aliasing:** `append` reuses the backing array when capacity allows — the result can share memory with the input. Force a copy with `s[:len(s):len(s)]` or `slices.Clone`; return defensive copies from exported functions.
+- **Shadowing with `:=`:** `result, err := f()` inside a block creates a new `err`, silently breaking outer error handling.
+- **`defer` in a loop** runs at function exit, accumulating resources — extract the loop body into a function. Defer arguments are evaluated at `defer` time, not at call time.
+- **Integer conversions truncate silently** — bounds-check before narrowing (`math.MaxInt32`). Compare floats with an epsilon, never `==`. Guard against division by zero.
+- **Type assertions: always comma-ok** — `v, ok := x.(T)`; the bare form panics.
+- **Concurrent map access is a fatal runtime error** — not recoverable with `recover()`. Guard with a mutex.
+- **Never copy sync types** (`Mutex`, `WaitGroup`, `Once`) — use pointer receivers and pass by pointer.
+- **JSON:** numbers decode into `any` as `float64`; unexported fields are silently ignored — no error.
+- **`time.Time`: compare with `.Equal()`**, never `==` — `==` includes the monotonic clock reading.
+- **`break` inside `select` doesn't exit the enclosing loop** — use a labeled `break loop`.
+- **`return` after `http.Error()`** in raw endpoints — writing an error response doesn't stop the handler.
+- **`WaitGroup.Add` before launching the goroutine**, never inside it.
+- **`strings.Trim` strips character sets, not substrings** — use `TrimPrefix`/`TrimSuffix`.
+
 ## Testing
 
 - **Table-driven tests** with named subtests via `t.Run`.
 - **Mock interfaces, not concrete types.** Define interfaces where consumed.
+- **Test observable behavior, not implementation details.** Tests must not depend on execution order.
+- **`t.Helper()` in test helpers** so failures report the caller's line; **`t.Parallel()`** for independent tests.
 - **`go test -race ./...` in CI.**
 - **Run Encore tests with `encore test ./...`** (supports all `go test` flags, built-in tracing at localhost:9400).
 - **Encore mocking:**
@@ -166,6 +195,11 @@ auth.WithContext(ctx, auth.UID("uid"), &data{})      // auth in tests
 - **`exec.Command` with separate args**, never `sh -c` with concatenated input.
 - **`html/template`** for HTML output, never raw string formatting.
 - **`crypto/rand`** for tokens/keys, never `math/rand`.
+- **AES-GCM for encryption** (authenticated) — never ECB, never CBC alone.
+- **bcrypt or argon2id for passwords** — never MD5/SHA1/plain SHA-256.
+- **`crypto/subtle.ConstantTimeCompare`** for comparing secrets — `==` leaks timing.
+- **Path traversal:** use `os.Root` for scoped filesystem access, or verify the joined path still has the base directory as a prefix — `filepath.Join` cleans but doesn't confine.
+- **`govulncheck ./...` in CI** for known vulnerabilities in dependencies.
 - **Never hardcode secrets.** In Encore, use the built-in secrets manager:
 
 ```go
