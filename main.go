@@ -74,14 +74,14 @@ func run(args []string) error {
 
 // skillFiles returns the file set to install, keyed by destination name.
 func skillFiles(name string) (map[string][]byte, error) {
-	base, err := skillsFS.ReadFile("skills/go/go-conventions.md")
+	base, err := skillsFS.ReadFile("skills/go-conventions/go-conventions.md")
 	if err != nil {
 		return nil, err
 	}
 
 	switch name {
 	case "go-conventions":
-		skillMD, err := skillsFS.ReadFile("skills/go/SKILL.md")
+		skillMD, err := skillsFS.ReadFile("skills/go-conventions/SKILL.md")
 		if err != nil {
 			return nil, err
 		}
@@ -91,11 +91,11 @@ func skillFiles(name string) (map[string][]byte, error) {
 		}, nil
 
 	case "encore-conventions":
-		skillMD, err := skillsFS.ReadFile("skills/encore/SKILL.md")
+		skillMD, err := skillsFS.ReadFile("skills/encore-conventions/SKILL.md")
 		if err != nil {
 			return nil, err
 		}
-		delta, err := skillsFS.ReadFile("skills/encore/encore-conventions.md")
+		delta, err := skillsFS.ReadFile("skills/encore-conventions/encore-conventions.md")
 		if err != nil {
 			return nil, err
 		}
