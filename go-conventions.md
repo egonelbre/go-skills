@@ -32,6 +32,7 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 - **Dependencies flow one direction:** cmd → features → framework → root types → utilities. No cycles. Cross-cutting packages (errors, logging, config) sit at the bottom — they must never import domain packages.
 - **Name packages as singular nouns** describing contents: `user`, `blog`, `access`. Never `utils`, `helpers`, `common`, `base`, `manager`.
 - **Helpers belong with the concept they serve.** A date formatter for invoices belongs in `invoice`. If a helper is genuinely cross-cutting, inline it at the call site first; extract only when at least two packages need it.
+- **Use `internal/` for compiler-enforced boundaries.** Packages under `internal/` cannot be imported from outside the parent tree. In applications, default packages to `internal/` and keep only the deliberate public surface outside it.
 - **Right-size:** describable in one sentence without "and." Below ~30K LOC total, fewer packages is better. Don't create a package for a single type. Three similar lines > premature abstraction.
 
 **Before creating a new package, check:**
@@ -53,6 +54,7 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 - **Verify interface compliance at compile time:** `var _ Interface = (*Type)(nil)`.
 - **Keep interfaces small (1–3 methods).** Compose larger ones from small pieces.
 - **Compile regexps once** at package level with `regexp.MustCompile`, not per call.
+- **`time.Duration` for durations**, never `int` seconds or milliseconds. Store and compare times in UTC; serialize as RFC 3339.
 - **Pointer receivers** when method mutates, struct is large, or has sync types. Be consistent across all methods of a type.
 - **Prefer stdlib over third-party.** If stdlib can do it in under 100 lines, write it yourself. Don't import a library for what `strings`, `slices`, `net/http`, or `encoding/json` already provide.
 
@@ -75,6 +77,7 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 
 - **`defer Close()` immediately** after opening.
 - **Timeout every external call** with `context.WithTimeout`.
+- **Set `http.Server` timeouts explicitly** — `ReadHeaderTimeout`, `ReadTimeout`, `WriteTimeout`, `IdleTimeout`. The zero-value server never times out; slow clients hold connections forever.
 - **Limit everything** — pool sizes, queue depths, buffers. Unbounded resources grow until crash.
 - **Stream large datasets** — return `iter.Seq2[T, error]` or write directly to the response instead of accumulating slices. In iterators over `sql.Rows`, yield `rows.Err()` after the loop — otherwise early termination silently truncates.
 - **Stay in one string type** — `string` ↔ `[]byte` conversions allocate. Use `strings.Builder` for concatenation in loops; `[]rune` only when `len()` must count code points.
@@ -166,7 +169,7 @@ Callers must check `ctx.Err()` after the loop — cancellation can exit the loop
 - **Test observable behavior, not implementation details.** Tests must not depend on execution order.
 - **`t.Helper()` in test helpers** so failures report the caller's line; **`t.Parallel()`** for independent tests.
 - **Integration tests behind build tags:** `//go:build integration`. Keep unit tests fast (< 1ms).
-- **`go test -race ./...` in CI.**
+- **`go vet ./...` and `go test -race ./...` in CI.**
 
 ## Security
 

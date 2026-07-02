@@ -117,6 +117,8 @@ var secrets struct {
 
 ## Encore API Reference
 
+_Verified against the Encore.go documentation, July 2026. When Encore releases API changes, re-verify this section — it is the content most likely to go stale._
+
 ### API Definition
 
 ```go
