@@ -20,15 +20,15 @@ Process large datasets without loading everything into memory:
 
 ```go
 // Bad — loads all rows into memory
-func AllUsers(db *sql.DB) ([]User, error) {
-    rows, err := db.Query("SELECT * FROM users")
+func AllUsers(ctx context.Context, db *sql.DB) ([]User, error) {
+    rows, err := db.QueryContext(ctx, "SELECT * FROM users")
     // ... scan all into slice
 }
 
 // Good — iterator yields one at a time
-func AllUsers(db *sql.DB) iter.Seq2[User, error] {
+func AllUsers(ctx context.Context, db *sql.DB) iter.Seq2[User, error] {
     return func(yield func(User, error) bool) {
-        rows, err := db.Query("SELECT * FROM users")
+        rows, err := db.QueryContext(ctx, "SELECT * FROM users")
         if err != nil {
             yield(User{}, err)
             return
@@ -44,6 +44,9 @@ func AllUsers(db *sql.DB) iter.Seq2[User, error] {
             if !yield(u, nil) {
                 return
             }
+        }
+        if err := rows.Err(); err != nil {
+            yield(User{}, err) // iteration ended early — surface it, don't truncate silently
         }
     }
 }

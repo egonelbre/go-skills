@@ -118,9 +118,9 @@ func initService() (*Service, error) {
 }
 ```
 
-## Enums: Start at 1
+## Enums: Reserve Zero for a Sentinel
 
-Zero values should represent invalid/unset state. Go's zero value silently passes as the first enum member if you start at 0.
+Zero values should represent invalid/unset state — define `Unknown`/`Invalid` at 0 and start real values at 1. If a real value sits at 0, Go's zero value silently passes as that enum member.
 
 ```go
 type Status int

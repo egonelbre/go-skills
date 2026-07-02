@@ -169,9 +169,10 @@ if !ok {
 Maps must not be accessed concurrently without synchronization. A concurrent read/write is a **fatal error** that cannot be caught with `recover()`:
 
 ```go
-var mu sync.RWMutex
+var mu sync.Mutex
+m := make(map[string]int)
 go func() { mu.Lock(); m["key"] = 1; mu.Unlock() }()
-go func() { mu.RLock(); _ = m["key"]; mu.RUnlock() }()
+go func() { mu.Lock(); _ = m["key"]; mu.Unlock() }()
 ```
 
 Detect with `go test -race ./...` — always run in CI.

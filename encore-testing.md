@@ -52,7 +52,9 @@ et.SetCfg(cfg.SendEmails, true)
 
 ```go
 msgs := et.Topic(Signups).PublishedMessages()
-assert.Len(t, msgs, 1)
+if len(msgs) != 1 {
+    t.Fatalf("published messages = %d, want 1", len(msgs))
+}
 ```
 
 ## Auth Testing

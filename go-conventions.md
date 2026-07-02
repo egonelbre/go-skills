@@ -8,7 +8,7 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 
 ## Naming
 
-- **Acronym casing:** `userID`, `httpClient`, `URL`, `API`. All caps for abbreviations in exported names (`ServeHTTP`), all lower in unexported (`parseURL`). Never `userId`, `Url`, `Http`.
+- **Acronym casing:** acronyms keep uniform case: `userID`, `parseURL`, `ServeHTTP`, `API`. Lowercase the whole acronym only when it starts an unexported name (`httpClient`, `urlPath`). Never `userId`, `Url`, `Http`.
 - **Receiver names:** one or two letters derived from the type name (`s` for `Service`, `ch` for `Channel`). Never `self`, `this`, or the full type name.
 - **Name length scales with scope.** `i` in a 3-line loop, `userCount` at package scope. Short-lived variables earn short names.
 - **Sentinel errors:** `ErrXxx` — `var ErrNotFound = errors.New("not found")`. Never `ErrorNotFound` or `errNotFound` for exported sentinels.
@@ -42,7 +42,7 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 
 - **Functional options** for constructors with optional config. Return `error` from options when validation can fail.
 - **Avoid `init()`.** Use explicit constructors. `init()` is acceptable only for driver/codec registration.
-- **Enums start at 1** (or `Unknown` at 0). When stored in a database, use explicit numbers — `iota` values shift when reordering.
+- **Enums: reserve zero for a sentinel.** Define `Unknown`/`Invalid` at 0 so uninitialized values are visibly invalid; real values start at 1. When stored in a database, use explicit numbers — `iota` values shift when reordering.
 - **Explicit over implicit.** Dependencies visible in signatures, not globals.
 - **Make illegal states unrepresentable** with types — validated `Email` struct over raw `string`.
 - **Nil slices over empty slices.** Prefer `var s []T` over `s := []T{}`. Use `len(s)` to check emptiness, not `s == nil`.
@@ -54,7 +54,7 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 ## Error Handling
 
 - **Single handling rule:** log or return, never both.
-- **Wrap at each layer:** `fmt.Errorf("getting user: %w", err)`. Default to `%w`. At public API boundaries, consider whether to use `%s` instead — `%w` makes the wrapped error type part of your public API.
+- **Wrap at each layer:** `fmt.Errorf("getting user: %w", err)`. Default to `%w`. At public API boundaries, consider whether to use `%v` instead — `%w` makes the wrapped error type part of your public API.
 - **Wrapping must add new information.** If the underlying error already says `open settings.txt: no such file`, don't wrap with `"could not open settings.txt"`. Add context the caller doesn't have. Never wrap with only `"failed to X"` — that restates the error without adding value.
 - **Use `errors.Is`/`errors.As`**, never `==` or type assertion on wrapped errors.
 - **Use `%q` for strings** in error messages and logs — handles empty strings and control characters cleanly.
@@ -87,6 +87,8 @@ func Retry(ctx context.Context, maxAttempts int, backoff func(int) time.Duration
 }
 ```
 
+Callers must check `ctx.Err()` after the loop — cancellation can exit the loop before the first attempt, leaving `err == nil`.
+
 ## Context
 
 - **Propagate the same context** through the entire call chain. Never create `context.Background()` mid-request.
@@ -106,7 +108,7 @@ func Retry(ctx context.Context, maxAttempts int, backoff func(int) time.Duration
 - **Start goroutines in the caller, not the callee.** Constructors and functions should not secretly spawn goroutines. The caller who writes `go` owns the lifecycle.
 - **Signal channels use `chan struct{}`**, broadcast via `close(done)`. Never `chan bool`.
 - **Every goroutine must have a known shutdown path.** A `go` statement without a corresponding wait mechanism is a bug: unclear close timing, panics on closed resources, undetectable hangs. Use `errgroup.Group` over raw `sync.WaitGroup` — it pairs Add/Done automatically, propagates the first error, and supports `SetLimit()`.
-- **Use `wg.Go(func() error { ... })` over `Add`/`Done`.** `errgroup.Group.Go` and `sync.WaitGroup.Go` (Go 1.25+) eliminate Add/Done mispairing bugs.
+- **Use `g.Go(...)` over `Add`/`Done`.** `errgroup.Group.Go(func() error { ... })` — and `sync.WaitGroup.Go(func() { ... })` on Go 1.25+ — eliminate Add/Done mispairing bugs.
 - **Prefer limiters over worker pools.** Instead of N goroutines pulling from a channel, spawn freely but cap max-concurrent via a semaphore/limiter. Better stack traces, lower idle cost.
 - **Replace polling with notifications.** Sleep-check loops waste resources. Use a fence/barrier pattern: `sync.Once` + closed channel signals readiness without polling. Exception: external APIs you don't control.
 - **Avoid `sync.RWMutex`** unless benchmarks prove it helps. Reader lock acquisition mutates internal state, causing cache contention that often makes it slower than plain `sync.Mutex`.

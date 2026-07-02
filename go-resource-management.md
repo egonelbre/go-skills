@@ -47,6 +47,10 @@ func NewConnPool(maxSize int, factory func() (*Conn, error)) (*ConnPool, error) 
     for range maxSize {
         conn, err := factory()
         if err != nil {
+            close(pool.conns)
+            for c := range pool.conns {
+                c.Close() // don't leak the connections already created
+            }
             return nil, err
         }
         pool.conns <- conn
@@ -108,6 +112,11 @@ for attempt := range Retry(ctx, 3, exponentialBackoff) {
         break
     }
     slog.Warn("retrying", "attempt", attempt, "error", err)
+}
+// A cancelled context exits the loop early — possibly before the first
+// attempt, leaving err == nil. Don't mistake that for success.
+if err == nil && ctx.Err() != nil {
+    err = ctx.Err()
 }
 ```
 

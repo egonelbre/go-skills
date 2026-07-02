@@ -87,11 +87,15 @@ for i, item := range items {
 `context.WithoutCancel` (Go 1.21+) preserves context values but detaches cancellation — use for audit logs, async tasks that must complete:
 
 ```go
+// h.tasks is an errgroup.Group owned by the server, waited on at shutdown —
+// detaching cancellation doesn't exempt the goroutine from having a lifecycle.
 auditCtx := context.WithoutCancel(ctx)
-go h.auditService.LogOrderCreated(auditCtx, order)
+h.tasks.Go(func() error {
+    return h.auditService.LogOrderCreated(auditCtx, order)
+})
 ```
 
-Without this, you'd lose trace IDs (using `context.Background()`) or get cancelled when the handler returns (using `ctx`).
+Without `WithoutCancel`, you'd lose trace IDs (using `context.Background()`) or get cancelled when the handler returns (using `ctx`).
 
 ## Context Values
 

@@ -8,7 +8,7 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 
 ## Naming
 
-- **Acronym casing:** `userID`, `httpClient`, `URL`, `API`. All caps for abbreviations in exported names (`ServeHTTP`), all lower in unexported (`parseURL` → no, `parseUrl` → no, just `parseURL`). Never `userId`, `Url`, `Http`.
+- **Acronym casing:** acronyms keep uniform case: `userID`, `parseURL`, `ServeHTTP`, `API`. Lowercase the whole acronym only when it starts an unexported name (`httpClient`, `urlPath`). Never `userId`, `Url`, `Http`.
 - **Receiver names:** one or two letters derived from the type name (`s` for `Service`, `ch` for `Channel`). Never `self`, `this`, or the full type name.
 - **Name length scales with scope.** `i` in a 3-line loop, `userCount` at package scope. Short-lived variables earn short names.
 - **Sentinel errors:** `ErrXxx` — `var ErrNotFound = errors.New("not found")`. Never `ErrorNotFound` or `errNotFound` for exported sentinels.
@@ -108,6 +108,8 @@ func Retry(ctx context.Context, maxAttempts int, backoff func(int) time.Duration
 }
 ```
 
+Callers must check `ctx.Err()` after the loop — cancellation can exit the loop before the first attempt, leaving `err == nil`.
+
 ## Concurrency
 
 - **Never start a goroutine without a plan to stop it.** Every goroutine needs a shutdown signal (`context.Context` or `done chan struct{}`) and the caller must wait for it to finish (via `sync.WaitGroup` or similar).
@@ -196,7 +198,7 @@ var secrets struct {
 func GetUser(ctx context.Context, id string) (*User, error) { ... }
 ```
 
-Access: `public`, `private`, `auth`. Path params `:name`, wildcards `*name`.
+Access: `public`, `private`, `auth`. Path params `:name` (anywhere in the path), wildcards `*name` (must be the final segment).
 
 Request locations: `header` tag, `query` (default GET/HEAD/DELETE), `json` body (default others).
 
@@ -244,7 +246,7 @@ func AuthHandler(ctx context.Context, token string) (auth.UID, *UserData, error)
 
 Structured params: `cookie`, `header`, `query` tags. Usage: `auth.UserID()`, `auth.Data()`.
 
-`auth.UserID()` in a `public` endpoint returns the zero value — it does not error. Only use it in `auth` endpoints.
+`auth.UserID()` returns `(auth.UID, bool)`. In a `public` endpoint with no authenticated user it returns `("", false)` — check the bool, don't compare the UID against the empty string. Rely on it only in `auth` endpoints.
 
 ### Middleware
 

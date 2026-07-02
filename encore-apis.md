@@ -27,7 +27,7 @@ func Foo(ctx context.Context) error                          // minimal
 
 ### Path Parameters
 
-Use `:name` for variables, `*name` for wildcards. Place at end of path.
+Use `:name` for path parameters — they can appear anywhere in the path (`/user/:id/posts`). Use `*name` for wildcards, which must be the final segment.
 
 ```go
 //encore:api public method=GET path=/user/:id
@@ -56,16 +56,14 @@ Reusable code running before/after API requests.
 
 ```go
 //encore:middleware global target=all
-func ValidationMiddleware(req middleware.Request, next middleware.Next) middleware.Response {
-    payload := req.Data().Payload
-    if validator, ok := payload.(interface{ Validate() error }); ok {
-        if err := validator.Validate(); err != nil {
-            return middleware.Response{Err: errs.WrapCode(err, errs.InvalidArgument, "validation failed")}
-        }
-    }
-    return next(req)
+func TimeoutMiddleware(req middleware.Request, next middleware.Next) middleware.Response {
+    ctx, cancel := context.WithTimeout(req.Context(), 5*time.Second)
+    defer cancel()
+    return next(req.WithContext(ctx))
 }
 ```
+
+Do not use middleware to call `Validate()` on request payloads — Encore already runs it automatically before the handler (see Request Validation below). Likewise, do not add middleware for logging, tracing, or metrics — Encore instruments endpoints automatically.
 
 Target options: `target=all`, `target=tag:cache`. Global middleware runs before service-specific, ordered lexicographically by filename.
 

@@ -45,7 +45,7 @@ func Foo(ctx context.Context, p *Params) error
 func Foo(ctx context.Context) error
 ```
 
-Request data locations: `header` tag for headers, `query` default for GET/HEAD/DELETE, `json` body for others. Path params via `:name`, wildcards via `*name`.
+Request data locations: `header` tag for headers, `query` default for GET/HEAD/DELETE, `json` body for others. Path params via `:name` (anywhere in the path), wildcards via `*name` (must be the final segment).
 
 Sensitive data: `encore:"sensitive"` field tag (auto-redacted in tracing) or `sensitive` on the annotation.
 

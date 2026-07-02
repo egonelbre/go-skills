@@ -39,7 +39,7 @@ type Service struct {
 
 func initService() (*Service, error) {
     client, err := sendgrid.NewClient()
-    return &Service{sendgridClient: client}, err
+    return &Service{client: client}, err
 }
 
 //encore:api private

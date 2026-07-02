@@ -19,19 +19,19 @@ func TestCalculatePrice(t *testing.T) {
     tests := []struct {
         name      string
         quantity  int
-        unitPrice float64
-        expected  float64
+        unitCents int
+        expected  int
     }{
-        {name: "single item", quantity: 1, unitPrice: 10.0, expected: 10.0},
-        {name: "bulk discount", quantity: 100, unitPrice: 10.0, expected: 900.0},
-        {name: "zero quantity", quantity: 0, unitPrice: 10.0, expected: 0.0},
+        {name: "single item", quantity: 1, unitCents: 1000, expected: 1000},
+        {name: "bulk discount", quantity: 100, unitCents: 1000, expected: 90000},
+        {name: "zero quantity", quantity: 0, unitCents: 1000, expected: 0},
     }
 
     for _, tt := range tests {
         t.Run(tt.name, func(t *testing.T) {
-            got := CalculatePrice(tt.quantity, tt.unitPrice)
+            got := CalculatePrice(tt.quantity, tt.unitCents)
             if got != tt.expected {
-                t.Errorf("got %.2f, want %.2f", got, tt.expected)
+                t.Errorf("got %d, want %d", got, tt.expected)
             }
         })
     }
@@ -144,9 +144,9 @@ Executable documentation verified by `go test`:
 
 ```go
 func ExampleCalculatePrice() {
-    price := CalculatePrice(100, 10.0)
-    fmt.Printf("Price: %.2f\n", price)
-    // Output: Price: 900.00
+    price := CalculatePrice(100, 1000)
+    fmt.Printf("Price: %d cents\n", price)
+    // Output: Price: 90000 cents
 }
 ```
 

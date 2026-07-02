@@ -2,6 +2,22 @@
 
 This repository contains guides for writing Go projects, with specific attention to the Encore framework.
 
+The content is layered: the topic guides below are the source material, and the distilled convention files condense them into LLM-facing rule lists. When editing a rule, update both the guide and the convention file(s) that repeat it — drift between copies is the main maintenance hazard in this repo.
+
+## Distilled Conventions
+
+### [go-conventions.md](go-conventions.md)
+
+Compact rule list for plain Go projects: naming, package structure, construction, error handling, resources, context, concurrency, testing, security. Distilled from the Go pattern guides below.
+
+### [go-encore-conventions.md](go-encore-conventions.md)
+
+The same rules adapted for Encore apps — where Encore's compiler constraints override standard Go practice — plus a condensed Encore API reference.
+
+### [encore-reference.md](encore-reference.md)
+
+Single-page Encore.go reference: app structure, APIs, authentication, middleware, infrastructure, errors, testing, CLI. Condenses the four encore-*.md topic files.
+
 ## Project Structure
 
 ### [go-package-structure-guide.md](go-package-structure-guide.md)

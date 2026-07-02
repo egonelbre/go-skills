@@ -60,11 +60,13 @@ Wrap errors at each layer to build a readable chain:
 func (s *UserService) GetUser(id string) (*User, error) {
     user, err := s.repo.FindByID(id)
     if err != nil {
-        return nil, fmt.Errorf("getting user %s: %w", id, err)
+        return nil, fmt.Errorf("getting user: %w", err)
     }
     return user, nil
 }
 ```
+
+Keep the wrapping prefix static — the ID belongs in structured log attributes at the log site, not in the error string (see Low-Cardinality Error Messages below).
 
 The chain reads naturally: `creating order: charging card: connection refused`
 
@@ -179,8 +181,8 @@ Never panic for expected failures (network timeouts, missing files, invalid inpu
 func safeHandler(next http.Handler) http.Handler {
     return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
         defer func() {
-            if r := recover(); r != nil {
-                slog.Error("panic recovered", "panic", r, "stack", string(debug.Stack()))
+            if rec := recover(); rec != nil {
+                slog.Error("panic recovered", "panic", rec, "stack", string(debug.Stack()))
                 http.Error(w, "internal error", http.StatusInternalServerError)
             }
         }()
