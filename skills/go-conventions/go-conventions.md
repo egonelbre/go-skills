@@ -30,9 +30,9 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 - **Define interfaces where consumed**, not where implemented.
 - **Accept interfaces, return structs.** Never return interfaces from constructors.
 - **Dependencies flow one direction:** cmd → features → framework → root types → utilities. No cycles. Cross-cutting packages (errors, logging, config) sit at the bottom — they must never import domain packages.
-- **Name packages as singular nouns** describing contents: `user`, `blog`, `access`. Never `utils`, `helpers`, `common`, `base`, `manager`.
+- **Name packages as singular nouns** describing contents: `user`, `blog`, `access`. Plural is fine when the plural is the domain term or the package operates on many of the thing (stdlib: `strings`, `slices`, `errors`). Never `utils`, `helpers`, `common`, `base`, `manager`.
 - **Helpers belong with the concept they serve.** A date formatter for invoices belongs in `invoice`. If a helper is genuinely cross-cutting, inline it at the call site first; extract only when at least two packages need it.
-- **Use `internal/` for compiler-enforced boundaries.** Packages under `internal/` cannot be imported from outside the parent tree. In applications, default packages to `internal/` and keep only the deliberate public surface outside it.
+- **Use `internal/` for compiler-enforced boundaries.** Packages under `internal/` cannot be imported from outside the parent tree. When adding a package to an application, default it to `internal/` and keep only the deliberate public surface outside. In an existing module, top-level placement is itself the author's declaration of a public API: external importers are invisible from inside the repo, so never conclude a package is private from the module's own import graph. Moving or renaming an existing top-level package breaks users you can't see — raise it as a question, never apply it as a fix.
 - **Right-size:** describable in one sentence without "and." Below ~30K LOC total, fewer packages is better. Don't create a package for a single type. Three similar lines > premature abstraction.
 
 **Before creating a new package, check:**
