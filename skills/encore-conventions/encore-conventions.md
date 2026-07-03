@@ -1,6 +1,6 @@
 # Encore Conventions
 
-Encore-specific overrides and extensions to [go-conventions.md](go-conventions.md).
+Encore-specific overrides and extensions to [go-conventions.md](../go-conventions/go-conventions.md).
 
 **Load `go-conventions.md` first.** This file assumes all of its rules and states only what Encore changes or adds. Where the two conflict, this file wins.
 
@@ -12,6 +12,7 @@ Encore-specific overrides and extensions to [go-conventions.md](go-conventions.m
 - **Inter-service communication goes through API calls**, never direct imports of another service's internals. Break service-level cycles with pub/sub instead of mutual API calls.
 - **System directories** group related services with no runtime behavior: `payments/billing/`, `payments/invoice/`.
 - **Interface placement for mocking** (extends "define interfaces where consumed"): for Encore services that need type-safe mocking, define a `ServiceName.Interface` in the service package for use with `et.MockService[T]` — but only when actually writing such a test, not speculatively.
+- **The `internal/` default does not apply to services** (overrides the base rule) — service packages must sit at the top level or inside a system directory, and a service's sub-packages are already invisible to other services. Use `internal/` only for shared non-service packages.
 
 ## Construction
 
