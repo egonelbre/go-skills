@@ -15,12 +15,13 @@ import (
 var skillsFS embed.FS
 
 const usage = `usage:
-  go run . install --global [encore]   install for all projects (~/.claude/skills)
-  go run . install --local [encore]    install for the current project (./.claude/skills)
+  go run . install --global [encore|gorelo]   install for all projects (~/.claude/skills)
+  go run . install --local [encore|gorelo]    install for the current project (./.claude/skills)
 
-Installs the go-conventions skill. With "encore", installs the
+Installs the go-conventions skill. "encore" installs the
 encore-conventions skill instead (base rules merged with the Encore
-overrides into a single file).`
+overrides into a single file); "gorelo" installs the gorelo
+refactoring skill.`
 
 func main() {
 	log.SetFlags(0)
@@ -36,10 +37,14 @@ func run(args []string) error {
 
 	name := "go-conventions"
 	if len(args) == 3 {
-		if args[2] != "encore" {
+		switch args[2] {
+		case "encore":
+			name = "encore-conventions"
+		case "gorelo":
+			name = "gorelo"
+		default:
 			return errors.New(usage)
 		}
-		name = "encore-conventions"
 	}
 
 	var dir string
@@ -74,37 +79,39 @@ func run(args []string) error {
 
 // skillFiles returns the file set to install, keyed by destination name.
 func skillFiles(name string) (map[string][]byte, error) {
-	base, err := skillsFS.ReadFile("skills/go-conventions/go-conventions.md")
-	if err != nil {
-		return nil, err
-	}
-
 	switch name {
 	case "go-conventions":
-		skillMD, err := skillsFS.ReadFile("skills/go-conventions/SKILL.md")
-		if err != nil {
-			return nil, err
-		}
-		return map[string][]byte{
-			"SKILL.md":          skillMD,
-			"go-conventions.md": base,
-		}, nil
+		return readSkillDir(name, "go-conventions.md")
 
 	case "encore-conventions":
-		skillMD, err := skillsFS.ReadFile("skills/encore-conventions/SKILL.md")
+		files, err := readSkillDir(name, "encore-conventions.md")
 		if err != nil {
 			return nil, err
 		}
-		delta, err := skillsFS.ReadFile("skills/encore-conventions/encore-conventions.md")
+		base, err := skillsFS.ReadFile("skills/go-conventions/go-conventions.md")
 		if err != nil {
 			return nil, err
 		}
-		return map[string][]byte{
-			"SKILL.md":              skillMD,
-			"encore-conventions.md": mergeConventions(string(base), string(delta)),
-		}, nil
+		files["encore-conventions.md"] = mergeConventions(string(base), string(files["encore-conventions.md"]))
+		return files, nil
+
+	case "gorelo":
+		return readSkillDir(name, "gorelo.md")
 	}
 	return nil, fmt.Errorf("unknown skill %q", name)
+}
+
+// readSkillDir loads SKILL.md plus the named files from skills/<name>/.
+func readSkillDir(name string, extra ...string) (map[string][]byte, error) {
+	files := make(map[string][]byte)
+	for _, f := range append([]string{"SKILL.md"}, extra...) {
+		data, err := skillsFS.ReadFile("skills/" + name + "/" + f)
+		if err != nil {
+			return nil, err
+		}
+		files[f] = data
+	}
+	return files, nil
 }
 
 func install(dir string, files map[string][]byte) error {
