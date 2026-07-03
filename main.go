@@ -15,13 +15,24 @@ import (
 var skillsFS embed.FS
 
 const usage = `usage:
-  go run . install --global [encore|gorelo]   install for all projects (~/.claude/skills)
-  go run . install --local [encore|gorelo]    install for the current project (./.claude/skills)
+  go run . install --global [skill ...]   install for all projects (~/.claude/skills)
+  go run . install --local [skill ...]    install for the current project (./.claude/skills)
 
-Installs the go-conventions skill. "encore" installs the
-encore-conventions skill instead (base rules merged with the Encore
-overrides into a single file); "gorelo" installs the gorelo
-refactoring skill.`
+Skills:
+  go       base Go conventions
+  encore   conventions merged with Encore overrides — use instead of "go" in Encore apps
+  gorelo   guide for the gorelo refactoring CLI
+
+With no skills listed, installs the default set: go gorelo.`
+
+// selections maps CLI skill arguments to installed skill names.
+var selections = map[string]string{
+	"go":     "go-conventions",
+	"encore": "encore-conventions",
+	"gorelo": "gorelo",
+}
+
+var defaultSelection = []string{"go", "gorelo"}
 
 func main() {
 	log.SetFlags(0)
@@ -31,49 +42,55 @@ func main() {
 }
 
 func run(args []string) error {
-	if len(args) < 2 || len(args) > 3 || args[0] != "install" {
+	if len(args) < 2 || args[0] != "install" {
 		return errors.New(usage)
 	}
 
-	name := "go-conventions"
-	if len(args) == 3 {
-		switch args[2] {
-		case "encore":
-			name = "encore-conventions"
-		case "gorelo":
-			name = "gorelo"
-		default:
-			return errors.New(usage)
-		}
-	}
-
-	var dir string
+	var skillsDir string
 	switch args[1] {
 	case "--global":
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return fmt.Errorf("finding home directory: %w", err)
 		}
-		dir = filepath.Join(home, ".claude", "skills", name)
+		skillsDir = filepath.Join(home, ".claude", "skills")
 	case "--local":
-		dir = filepath.Join(".claude", "skills", name)
+		skillsDir = filepath.Join(".claude", "skills")
 	default:
 		return errors.New(usage)
 	}
 
-	files, err := skillFiles(name)
-	if err != nil {
-		return err
-	}
-	if err := install(dir, files); err != nil {
-		return fmt.Errorf("installing skill: %w", err)
+	selection := args[2:]
+	if len(selection) == 0 {
+		selection = defaultSelection
 	}
 
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		abs = dir
+	// Validate the full selection before installing anything.
+	var names []string
+	for _, s := range selection {
+		name, ok := selections[s]
+		if !ok {
+			return fmt.Errorf("unknown skill %q\n%s", s, usage)
+		}
+		names = append(names, name)
 	}
-	fmt.Printf("installed skill %q to %s\n", name, abs)
+
+	for _, name := range names {
+		dir := filepath.Join(skillsDir, name)
+		files, err := skillFiles(name)
+		if err != nil {
+			return err
+		}
+		if err := install(dir, files); err != nil {
+			return fmt.Errorf("installing skill %q: %w", name, err)
+		}
+
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			abs = dir
+		}
+		fmt.Printf("installed skill %q to %s\n", name, abs)
+	}
 	return nil
 }
 

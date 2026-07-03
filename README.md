@@ -17,13 +17,13 @@ Skill for [gorelo](https://github.com/loov/gorelo), a CLI for refactoring Go cod
 ## Install as a Claude Code skill
 
 ```bash
-go run github.com/egonelbre/go-skills@latest install --global          # all projects (~/.claude/skills)
-go run github.com/egonelbre/go-skills@latest install --local           # current project (./.claude/skills)
-go run github.com/egonelbre/go-skills@latest install --local encore    # Encore variant, install explicitly
-go run github.com/egonelbre/go-skills@latest install --global gorelo   # gorelo refactoring skill
+go run github.com/egonelbre/go-skills@latest install --global                # default set (go + gorelo), all projects
+go run github.com/egonelbre/go-skills@latest install --local                 # default set, current project
+go run github.com/egonelbre/go-skills@latest install --local encore          # just the Encore conventions
+go run github.com/egonelbre/go-skills@latest install --local encore gorelo   # pick explicitly
 ```
 
-Or from a clone: `go run . install --global`. The default installs the `go-conventions` skill (base rules only). The `encore` argument installs the `encore-conventions` skill instead — the installer merges the base rules and the Encore overrides section-by-section into a single `encore-conventions.md`, so install it specifically in Encore projects; a project doesn't need both skills. Re-run to update.
+Or from a clone: `go run . install --global`. Skills: `go` (base conventions), `encore` (conventions merged with the Encore overrides — use instead of `go` in Encore projects; the installer merges them section-by-section into a single `encore-conventions.md`), and `gorelo`. With no skills listed, the default set `go gorelo` is installed. Re-run to update.
 
 ## Manual usage
 
