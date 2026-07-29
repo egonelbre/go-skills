@@ -171,6 +171,14 @@ Callers must check `ctx.Err()` after the loop — cancellation can exit the loop
 - **Integration tests behind build tags:** `//go:build integration`. Keep unit tests fast (< 1ms).
 - **`go vet ./...` and `go test -race ./...` in CI.**
 
+## Commit Messages
+
+Follow [Go's conventions](https://go.dev/wiki/CommitMessage). If the project has its own convention (check `git log`), follow that instead.
+
+- **Subject: `affected/package: what the change does`** — imperative mood completing "this change modifies the project to ...", lowercase after the colon, no trailing period, aim under ~72 characters. Example: `net/http: handle foo when bar`.
+- **Body explains the problem and why**, wrapped at ~72 characters. No Markdown.
+- **Issue references on their own line after the body:** `Fixes #12345` for complete fixes, `For #12345` when it doesn't close the issue. Not `Closes`/`Resolves`.
+
 ## Security
 
 - **Parameterized SQL queries only.** Never concatenate user input. Allowlist column names for ORDER BY.
