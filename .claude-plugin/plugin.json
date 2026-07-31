@@ -5,5 +5,5 @@
 	"author": { "name": "Egon Elbre" },
 	"homepage": "https://github.com/egonelbre/go-skills",
 	"license": "Unlicense",
-	"skills": ["./skills/go-conventions", "./skills/gorelo", "./skills/ixdiff"]
+	"skills": ["./skills/go-conventions", "./skills/gorelo", "./skills/ixdiff", "./skills/benchstat"]
 }

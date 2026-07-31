@@ -19,19 +19,21 @@ const usage = `usage:
   go run . install --local [skill ...]    install for the current project (./.claude/skills)
 
 Skills:
-  go       base Go conventions
-  encore   conventions merged with Encore overrides — use instead of "go" in Encore apps
-  gorelo   guide for the gorelo refactoring CLI
-  ixdiff   guide for the ixdiff binary-assembly comparison CLI
+  go         base Go conventions
+  encore     conventions merged with Encore overrides — use instead of "go" in Encore apps
+  gorelo     guide for the gorelo refactoring CLI
+  ixdiff     guide for the ixdiff binary-assembly comparison CLI
+  benchstat  guide for the benchstat benchmark comparison CLI
 
 With no skills listed, installs the default set: go gorelo.`
 
 // selections maps CLI skill arguments to installed skill names.
 var selections = map[string]string{
-	"go":     "go-conventions",
-	"encore": "encore-conventions",
-	"gorelo": "gorelo",
-	"ixdiff": "ixdiff",
+	"go":        "go-conventions",
+	"encore":    "encore-conventions",
+	"gorelo":    "gorelo",
+	"ixdiff":    "ixdiff",
+	"benchstat": "benchstat",
 }
 
 var defaultSelection = []string{"go", "gorelo"}
@@ -119,6 +121,9 @@ func skillFiles(name string) (map[string][]byte, error) {
 
 	case "ixdiff":
 		return readSkillDir(name, "ixdiff.md")
+
+	case "benchstat":
+		return readSkillDir(name, "benchstat.md")
 	}
 	return nil, fmt.Errorf("unknown skill %q", name)
 }
