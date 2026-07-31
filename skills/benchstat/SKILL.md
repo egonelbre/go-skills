@@ -1,6 +1,6 @@
 ---
 name: benchstat
-description: Compare Go benchmark results with the benchstat CLI, which separates real changes from noise statistically. Use when running or comparing Go benchmarks, measuring a performance change, or deciding whether a benchmark difference is significant.
+description: Compare Go benchmark results with the benchstat CLI. Use when running or comparing Go benchmarks, measuring a performance change, or deciding whether a benchmark difference is real or noise.
 ---
 
 # benchstat

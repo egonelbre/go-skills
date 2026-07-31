@@ -1,9 +1,9 @@
 # benchstat
 
 A CLI that computes statistical summaries and A/B comparisons of Go
-benchmarks. It reports medians with confidence intervals and marks a
-difference as noise (`~`) unless it is statistically significant — a
-single benchmark run proves nothing.
+benchmarks. It reports medians with confidence intervals and flags
+which differences are statistically significant — a single benchmark
+run proves nothing.
 
 ## When to use benchstat
 
@@ -21,15 +21,14 @@ binaries with ixdiff.
    significance, keep the count fixed):
 
    ```sh
-   go test -run='^$' -bench=. -count=10 ./pkg > old.txt
+   go test -run='^$' -bench=. -benchmem -count=10 ./pkg > old.txt
    # apply the change
-   go test -run='^$' -bench=. -count=10 ./pkg > new.txt
+   go test -run='^$' -bench=. -benchmem -count=10 ./pkg > new.txt
    ```
 
 2. Compare: `benchstat old.txt new.txt`
    (label columns with `benchstat old=old.txt new=new.txt`).
-3. Read the verdict from the `vs base` column; treat `~` as "no
-   change", whatever the raw medians suggest.
+3. Read the verdict from the `vs base` column.
 4. Report the significant deltas and the geomean; a conclusion drawn
    from a `~` row or a single run is not a result.
 
@@ -50,7 +49,7 @@ geomean    2.295µ        2.090µ        -8.94%
 - `geomean` — overall proportional change across all benchmarks.
 - Significant ≠ large: low-noise data flags tiny changes as
   significant. Judge the percentage, not just the p-value.
-- With `-benchmem`, memory rows (`B/op`, `allocs/op`) get the same
+- `-benchmem` memory rows (`B/op`, `allocs/op`) get the same
   treatment; `ns/op` displays normalized as `sec/op`.
 
 ## Flags

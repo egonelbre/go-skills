@@ -1,6 +1,6 @@
 ---
 name: ixdiff
-description: Compare the assembly of two binaries with the ixdiff CLI to see low-level optimization effects. Use when checking how a compiler version, build flag, or code change affected generated code — code size, instruction counts, or per-function assembly diffs.
+description: Compare the assembly of two binaries with the ixdiff CLI to see low-level optimization effects. Use when checking how a compiler version, build flag, or code change affected the generated code.
 ---
 
 # ixdiff

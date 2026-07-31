@@ -14,6 +14,9 @@ diff the binaries to see the real effect on generated code.
 - Find which functions and packages a change touched at the machine
   level, then inspect the exact instruction diff.
 
+For the effect on runtime rather than generated code, compare
+benchmark runs with benchstat.
+
 ## Workflow
 
 1. Build both binaries from the two variants you want to compare
@@ -28,25 +31,13 @@ diff the binaries to see the real effect on generated code.
    (substring match, repeatable, suggests near misses).
    `--side-by-side` for a two-column view, `--all` to diff every
    ranked function.
-5. Conclude from the numbers, not the noise: "relocations" are
-   functions whose bytes differ only because code or data moved —
+5. Report the size delta and the top changed functions; back any
+   claim about the optimization with a function diff. "Relocations"
+   are functions whose bytes differ only because code or data moved —
    ixdiff excludes them from all statistics automatically.
 
-## Flags
-
-- `--fn <substr>` — diff matching functions (repeatable).
-- `--top N`, `--sort size|insts|name` — ranking table length and order.
-- `--filter <substr>`, `--filter ~<regexp>` — scope the summary
-  (repeatable).
-- `--state changed|added|removed` — limit tables (repeatable).
-- `--all` — follow the summary with a diff of every ranked function.
-- `--side-by-side` — two-column diff view.
-- `--blocks` — match basic blocks before diffing, tolerating block
-  reordering.
-- `--mask-sp` — ignore stack-offset shifts caused by frame-size
-  changes.
-- `--json` — machine-readable output.
-- `--color auto|always|never` — diff coloring (auto respects NO_COLOR).
+Other flags: `--json` for machine-readable output, `--color
+auto|always|never` for diff coloring (auto respects NO_COLOR).
 
 ## Reading the output
 
@@ -57,11 +48,10 @@ diff the binaries to see the real effect on generated code.
   symbolized, branch labels are alignment-derived, address
   materialization is masked). What is *not* masked is what an
   optimization comparison looks for: real immediates, register
-  allocation, instruction selection, and stack offsets (unless
-  `--mask-sp`).
+  allocation, instruction selection, and stack offsets.
 - A frame-size change cascades into many stack-offset diffs; add
-  `--mask-sp` to see what else changed. Reordered blocks similarly
-  drown the diff; add `--blocks`.
+  `--mask-sp` to see what else changed. Reordered basic blocks
+  similarly drown the diff; `--blocks` matches blocks before diffing.
 
 ## Limitations
 
