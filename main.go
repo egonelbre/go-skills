@@ -19,21 +19,31 @@ const usage = `usage:
   go run . install --local [skill ...]    install for the current project (./.claude/skills)
 
 Skills:
-  go         base Go conventions
-  encore     conventions merged with Encore overrides — use instead of "go" in Encore apps
-  gorelo     guide for the gorelo refactoring CLI
-  ixdiff     guide for the ixdiff binary-assembly comparison CLI
-  benchstat  guide for the benchstat benchmark comparison CLI
+  go           base Go conventions
+  encore       conventions merged with Encore overrides — use instead of "go" in Encore apps
+  gorelo       guide for the gorelo refactoring CLI
+  ixdiff       guide for the ixdiff binary-assembly comparison CLI
+  benchstat    guide for the benchstat benchmark comparison CLI
+  pprof        guide for profiling with go tool pprof
+  goda         guide for the goda dependency analysis CLI
+  diagnostics  guide for reading Go compiler diagnostics (-gcflags)
+  govulncheck  guide for the govulncheck vulnerability scanner
+  deadcode     guide for the deadcode unreachable-function finder
 
 With no skills listed, installs the default set: go gorelo.`
 
 // selections maps CLI skill arguments to installed skill names.
 var selections = map[string]string{
-	"go":        "go-conventions",
-	"encore":    "encore-conventions",
-	"gorelo":    "gorelo",
-	"ixdiff":    "ixdiff",
-	"benchstat": "benchstat",
+	"go":          "go-conventions",
+	"encore":      "encore-conventions",
+	"gorelo":      "gorelo",
+	"ixdiff":      "ixdiff",
+	"benchstat":   "benchstat",
+	"pprof":       "pprof",
+	"goda":        "goda",
+	"diagnostics": "compiler-diagnostics",
+	"govulncheck": "govulncheck",
+	"deadcode":    "deadcode",
 }
 
 var defaultSelection = []string{"go", "gorelo"}
@@ -99,33 +109,21 @@ func run(args []string) error {
 }
 
 // skillFiles returns the file set to install, keyed by destination name.
+// Every skill ships SKILL.md plus <name>.md; encore-conventions
+// additionally merges the base rules into its file.
 func skillFiles(name string) (map[string][]byte, error) {
-	switch name {
-	case "go-conventions":
-		return readSkillDir(name, "go-conventions.md")
-
-	case "encore-conventions":
-		files, err := readSkillDir(name, "encore-conventions.md")
-		if err != nil {
-			return nil, err
-		}
+	files, err := readSkillDir(name, name+".md")
+	if err != nil {
+		return nil, err
+	}
+	if name == "encore-conventions" {
 		base, err := skillsFS.ReadFile("skills/go-conventions/go-conventions.md")
 		if err != nil {
 			return nil, err
 		}
 		files["encore-conventions.md"] = mergeConventions(string(base), string(files["encore-conventions.md"]))
-		return files, nil
-
-	case "gorelo":
-		return readSkillDir(name, "gorelo.md")
-
-	case "ixdiff":
-		return readSkillDir(name, "ixdiff.md")
-
-	case "benchstat":
-		return readSkillDir(name, "benchstat.md")
 	}
-	return nil, fmt.Errorf("unknown skill %q", name)
+	return files, nil
 }
 
 // readSkillDir loads SKILL.md plus the named files from skills/<name>/.

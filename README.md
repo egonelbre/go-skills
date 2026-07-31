@@ -22,6 +22,26 @@ Skill for [ixdiff](https://github.com/loov/ixdiff), a CLI that compares the asse
 
 Skill for [benchstat](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat), the standard tool for comparing Go benchmark results with proper statistics — medians, confidence intervals, and noise detection. The skill installs the guide; the tool itself is `go install golang.org/x/perf/cmd/benchstat@latest`.
 
+### [pprof.md](skills/pprof/pprof.md)
+
+Skill for `go tool pprof`: collecting CPU/memory/goroutine profiles from benchmarks and services, and analyzing them non-interactively (`-top`, `-list`, `-diff_base`).
+
+### [goda.md](skills/goda/goda.md)
+
+Skill for [goda](https://github.com/loov/goda), a dependency analysis toolkit — its package-expression language answers "why is X in my binary" and `weight`/`cut` break down binary size. The tool itself is `go install github.com/loov/goda@latest`.
+
+### [compiler-diagnostics.md](skills/compiler-diagnostics/compiler-diagnostics.md)
+
+Skill for reading the Go compiler's own diagnostics via `-gcflags`: escape analysis and inlining (`-m`), bounds-check elimination (`-d=ssa/check_bce`), and generated assembly (`-S`).
+
+### [govulncheck.md](skills/govulncheck/govulncheck.md)
+
+Skill for [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck), the Go vulnerability scanner — judging findings by call-graph reachability rather than module version alone. The tool itself is `go install golang.org/x/vuln/cmd/govulncheck@latest`.
+
+### [deadcode.md](skills/deadcode/deadcode.md)
+
+Skill for [deadcode](https://pkg.go.dev/golang.org/x/tools/cmd/deadcode), which finds unreachable functions via call-graph analysis. The tool itself is `go install golang.org/x/tools/cmd/deadcode@latest`.
+
 ## Install as a Claude Code plugin
 
 ```
@@ -29,7 +49,7 @@ Skill for [benchstat](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat), the s
 /plugin install go-skills@go-skills
 ```
 
-The plugin ships the self-contained skills: `go-conventions`, `gorelo`, `ixdiff`, and `benchstat`. The `encore` skill is merged from the base rules at install time, so it is only available via the installer below.
+The plugin ships every self-contained skill (all of the above except `encore`). The `encore` skill is merged from the base rules at install time, so it is only available via the installer below.
 
 ## Install as a Claude Code skill
 
@@ -40,7 +60,7 @@ go run github.com/egonelbre/go-skills@latest install --local encore          # j
 go run github.com/egonelbre/go-skills@latest install --local encore gorelo   # pick explicitly
 ```
 
-Or from a clone: `go run . install --global`. Skills: `go` (base conventions), `encore` (conventions merged with the Encore overrides — use instead of `go` in Encore projects; the installer merges them section-by-section into a single `encore-conventions.md`), `gorelo`, `ixdiff`, and `benchstat`. With no skills listed, the default set `go gorelo` is installed. Re-run to update.
+Or from a clone: `go run . install --global`. Skills: `go` (base conventions), `encore` (conventions merged with the Encore overrides — use instead of `go` in Encore projects; the installer merges them section-by-section into a single `encore-conventions.md`), plus one per tool guide — run `go run . install` without arguments to see the list. With no skills listed, the default set `go gorelo` is installed. Re-run to update.
 
 ## Manual usage
 
