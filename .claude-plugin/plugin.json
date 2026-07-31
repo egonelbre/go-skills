@@ -1,7 +1,7 @@
 {
 	"name": "go-skills",
 	"version": "0.1.0",
-	"description": "Go coding conventions plus guides for the gorelo refactoring and ixdiff assembly-comparison CLIs.",
+	"description": "Go coding conventions plus guides for the refactoring, benchmarking and other tools.",
 	"author": { "name": "Egon Elbre" },
 	"homepage": "https://github.com/egonelbre/go-skills",
 	"license": "Unlicense",
