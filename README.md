@@ -18,6 +18,15 @@ Skill for [gorelo](https://github.com/loov/gorelo), a CLI for refactoring Go cod
 
 Skill for [ixdiff](https://github.com/loov/ixdiff), a CLI that compares the assembly of two binaries — useful for seeing low-level optimization effects of compiler, build-flag, or source changes. The skill installs the guide; the tool itself is `go install github.com/loov/ixdiff@latest`.
 
+## Install as a Claude Code plugin
+
+```
+/plugin marketplace add egonelbre/go-skills
+/plugin install go-skills@go-skills
+```
+
+The plugin ships the self-contained skills: `go-conventions`, `gorelo`, and `ixdiff`. The `encore` skill is merged from the base rules at install time, so it is only available via the installer below.
+
 ## Install as a Claude Code skill
 
 ```bash
