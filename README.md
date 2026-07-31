@@ -14,6 +14,10 @@ A delta on top of the base file for [Encore](https://encore.dev) apps: overrides
 
 Skill for [gorelo](https://github.com/loov/gorelo), a CLI for refactoring Go codebases — moving and renaming declarations with every reference updated. Vendored from gorelo's `skill` command output; refresh with `gorelo skill`. The skill installs the guide; the tool itself is `go install github.com/loov/gorelo@latest`.
 
+### [ixdiff.md](skills/ixdiff/ixdiff.md)
+
+Skill for [ixdiff](https://github.com/loov/ixdiff), a CLI that compares the assembly of two binaries — useful for seeing low-level optimization effects of compiler, build-flag, or source changes. The skill installs the guide; the tool itself is `go install github.com/loov/ixdiff@latest`.
+
 ## Install as a Claude Code skill
 
 ```bash
@@ -23,7 +27,7 @@ go run github.com/egonelbre/go-skills@latest install --local encore          # j
 go run github.com/egonelbre/go-skills@latest install --local encore gorelo   # pick explicitly
 ```
 
-Or from a clone: `go run . install --global`. Skills: `go` (base conventions), `encore` (conventions merged with the Encore overrides — use instead of `go` in Encore projects; the installer merges them section-by-section into a single `encore-conventions.md`), and `gorelo`. With no skills listed, the default set `go gorelo` is installed. Re-run to update.
+Or from a clone: `go run . install --global`. Skills: `go` (base conventions), `encore` (conventions merged with the Encore overrides — use instead of `go` in Encore projects; the installer merges them section-by-section into a single `encore-conventions.md`), `gorelo`, and `ixdiff`. With no skills listed, the default set `go gorelo` is installed. Re-run to update.
 
 ## Manual usage
 

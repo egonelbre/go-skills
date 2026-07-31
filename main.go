@@ -22,6 +22,7 @@ Skills:
   go       base Go conventions
   encore   conventions merged with Encore overrides — use instead of "go" in Encore apps
   gorelo   guide for the gorelo refactoring CLI
+  ixdiff   guide for the ixdiff binary-assembly comparison CLI
 
 With no skills listed, installs the default set: go gorelo.`
 
@@ -30,6 +31,7 @@ var selections = map[string]string{
 	"go":     "go-conventions",
 	"encore": "encore-conventions",
 	"gorelo": "gorelo",
+	"ixdiff": "ixdiff",
 }
 
 var defaultSelection = []string{"go", "gorelo"}
@@ -114,6 +116,9 @@ func skillFiles(name string) (map[string][]byte, error) {
 
 	case "gorelo":
 		return readSkillDir(name, "gorelo.md")
+
+	case "ixdiff":
+		return readSkillDir(name, "ixdiff.md")
 	}
 	return nil, fmt.Errorf("unknown skill %q", name)
 }
