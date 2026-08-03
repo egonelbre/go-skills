@@ -1,0 +1,27 @@
+{
+	"name": "go-skills",
+	"version": "0.1.0",
+	"description": "Go coding conventions and workflows for Go development tools.",
+	"author": {
+		"name": "Egon Elbre",
+		"url": "https://github.com/egonelbre"
+	},
+	"homepage": "https://github.com/egonelbre/go-skills",
+	"repository": "https://github.com/egonelbre/go-skills",
+	"license": "Unlicense",
+	"keywords": ["go", "golang", "development"],
+	"skills": "./skills/",
+	"interface": {
+		"displayName": "Go Skills",
+		"shortDescription": "Go conventions and development tool workflows",
+		"longDescription": "Conventions for writing Go plus workflows for refactoring, benchmarking, profiling, diagnostics, dependency analysis, vulnerability scanning, and dead-code detection.",
+		"developerName": "Egon Elbre",
+		"category": "Developer Tools",
+		"capabilities": ["Instructions"],
+		"websiteURL": "https://github.com/egonelbre/go-skills",
+		"defaultPrompt": [
+			"Apply the Go conventions while working on this codebase.",
+			"Choose the right Go diagnostic tool for this task."
+		]
+	}
+}

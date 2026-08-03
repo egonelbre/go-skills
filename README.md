@@ -42,11 +42,30 @@ Skill for [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck), t
 
 Skill for [deadcode](https://pkg.go.dev/golang.org/x/tools/cmd/deadcode), which finds unreachable functions via call-graph analysis. The tool itself is `go install golang.org/x/tools/cmd/deadcode@latest`.
 
+## Install in Codex
+
+```bash
+codex plugin marketplace add egonelbre/go-skills
+codex plugin add go-skills@go-skills
+```
+
 ## Install as a Claude Code plugin
+
+Run these as two separate commands (pasting both lines at once won't work):
 
 ```
 /plugin marketplace add egonelbre/go-skills
+```
+
+```
 /plugin install go-skills@go-skills
+```
+
+Or non-interactively from a terminal:
+
+```
+claude plugin marketplace add egonelbre/go-skills
+claude plugin install go-skills@go-skills
 ```
 
 The plugin ships every self-contained skill (all of the above except `encore`). The `encore` skill is merged from the base rules at install time, so it is only available via the installer below.
