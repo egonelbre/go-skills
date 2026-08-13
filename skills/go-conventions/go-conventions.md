@@ -14,7 +14,7 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 - **Sentinel errors:** `ErrXxx` — `var ErrNotFound = errors.New("not found")`. Never `ErrorNotFound` or `errNotFound` for exported sentinels.
 - **Single-method interfaces** use method name + `-er`: `Reader`, `Stringer`, `Validator`.
 - **Enum types and values:** type is singular (`Role`, not `Roles`). Values are prefixed with the type name: `RoleAdmin`, `RoleViewer`.
-- **JSON field tags use `snake_case`:** `json:"user_id,omitempty"`. Use `omitempty` on optional fields. Use `-` to exclude fields from serialization.
+- **JSON field tags use `snake_case`:** `json:"user_id,omitzero"`. Use `omitzero` on optional fields — unlike `omitempty`, it correctly omits `time.Time{}` and zero structs. Use `-` to exclude fields from serialization.
 - **No `Get` prefix on getters.** `Counts()` not `GetCounts()`. Use `Compute`, `Fetch`, or `List` to signal expensive operations.
 - **Don't repeat the package name in exported symbols.** `widget.New()` not `widget.NewWidget()`. `db.Load()` not `db.LoadFromDatabase()`.
 - **Constants: MixedCaps, never `ALL_CAPS`.** `MaxRetries`, not `MAX_RETRIES`. Name by role, not value.
@@ -41,6 +41,34 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 3. Does it depend only on packages below it in the hierarchy?
 4. Would the code be harder to understand if it stayed where it is?
 5. Will at least two packages import it, or does it have multiple implementations?
+
+## Code Shape
+
+- **Return early, keep the happy path left.** Handle errors and edge cases immediately and return; no `else` block for the main logic. The happy path should never be indented.
+- **Make the zero value useful.** Design types so the zero value works without initialization (`sync.Mutex`, `bytes.Buffer`). A useful zero value eliminates constructor boilerplate. (Exception: enums reserve zero for a sentinel.)
+
+## Modern Syntax
+
+- **`for i := range 10`** over `for i := 0; i < 10; i++`.
+- **Loop variables are per-iteration** — never emit the `x := x` capture line.
+- **`any`** over `interface{}`.
+- **`//go:build linux || darwin`** — never the old `// +build` form.
+- **`min`/`max` builtins** over hand-rolled helpers.
+- **Tool dependencies via `go get -tool` + `go tool x`** — never a `tools.go` with blank imports.
+
+## Modern Standard Library
+
+- **Reach for `slices`/`maps` before writing a helper.** Never `sort.Slice` when `slices.Sort`/`SortFunc` works; sorted keys are `slices.Sorted(maps.Keys(m))`.
+- **`cmp.Or(a, b, ...)`** returns the first non-zero value — replaces `if cfg.Timeout == 0 { cfg.Timeout = ... }` default-value boilerplate.
+- **`math/rand/v2`**, never the old `math/rand` — auto-seeded, `rand.IntN`, generic `rand.N`.
+- **Never invent a `Next()/HasNext()` iterator type** — expose sequences as `iter.Seq[T]`/`iter.Seq2[K, V]`; callers use plain `range`.
+
+## Generics
+
+- **Generics eliminate duplicated algorithms, not create type hierarchies.** Same algorithm over multiple concrete types → generics. Polymorphism → interfaces.
+- **Never generic repositories/services** (`Repository[T any]` is Java). Write a concrete interface for what you actually need.
+- **Start concrete; generify at the third duplication.**
+- **`comparable`** for map keys/equality, **`cmp.Ordered`** for `<`/`>`. Never `any` as a constraint meaning "type unknown."
 
 ## Construction
 
@@ -73,11 +101,17 @@ Package structure exists to manage cognitive load. Working memory holds ~4 items
 - **Panic only for bugs** — violated invariants, `Must*` at init time. Never for expected failures.
 - **Recover at goroutine boundaries** — `recover()` only works in the goroutine where deferred.
 
+## HTTP
+
+- **Use the stdlib router.** `http.ServeMux` handles method-scoped patterns (`mux.HandleFunc("GET /users", ...)`), path parameters (`"GET /users/{id}"` via `r.PathValue("id")`), and wildcards (`"GET /files/{path...}"`). Don't add chi/gorilla for method + path routing; reach for them only for named route generation or regex constraints.
+- **Middleware is just a function:** `func(http.Handler) http.Handler`, composed by wrapping — outermost runs first. Never import a middleware framework for what function composition already does.
+- **Set `http.Server` timeouts explicitly** — `ReadHeaderTimeout`, `ReadTimeout`, `WriteTimeout`, `IdleTimeout`. The zero-value server never times out; slow clients hold connections forever. `http.DefaultClient` has no timeout either — construct clients with one.
+- **Graceful shutdown for every server.** `signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)`; run `ListenAndServe` in a goroutine sending to an error channel; on `ctx.Done()`, call `srv.Shutdown` with a *fresh* `context.WithTimeout` (the signal context is already canceled). Long-lived handlers (SSE, websockets) must watch `r.Context()` or they hold shutdown until the drain deadline.
+
 ## Resource Management
 
 - **`defer Close()` immediately** after opening.
 - **Timeout every external call** with `context.WithTimeout`.
-- **Set `http.Server` timeouts explicitly** — `ReadHeaderTimeout`, `ReadTimeout`, `WriteTimeout`, `IdleTimeout`. The zero-value server never times out; slow clients hold connections forever.
 - **Limit everything** — pool sizes, queue depths, buffers. Unbounded resources grow until crash.
 - **Stream large datasets** — return `iter.Seq2[T, error]` or write directly to the response instead of accumulating slices. In iterators over `sql.Rows`, yield `rows.Err()` after the loop — otherwise early termination silently truncates.
 - **Stay in one string type** — `string` ↔ `[]byte` conversions allocate. Use `strings.Builder` for concatenation in loops; `[]rune` only when `len()` must count code points.
@@ -132,11 +166,14 @@ Callers must check `ctx.Err()` after the loop — cancellation can exit the loop
 - **Avoid `sync.RWMutex`** unless benchmarks prove it helps. Reader lock acquisition mutates internal state, causing cache contention that often makes it slower than plain `sync.Mutex`.
 - **Place a mutex directly above the fields it guards** with a comment indicating the relationship.
 - **Name goroutines with `pprof.Labels`** for meaningful profiling output and stack traces.
+- **Typed atomics:** `var n atomic.Int64; n.Add(1)` — never the function-based `atomic.AddInt64(&n, 1)` API. Also `atomic.Bool`, `atomic.Pointer[T]`.
 
 ## Logging
 
 - **Use `log/slog`** with key-value attributes. Not `log.Printf`, not `fmt.Println`, and no third-party loggers (zap, logrus) unless the project already uses one.
 - **No `fmt.Sprintf` in log messages.** Static message plus attributes: `slog.Info("order processed", "order_id", id)`.
+- **Log at the right level — don't default everything to Info.** `Debug`: internal state, high volume (cache miss). `Info`: lifecycle events (server started). `Warn`: recoverable problems (retrying). `Error`: needs attention.
+- **Pass `*slog.Logger` as a dependency**, not a package-level global beyond `main`. `slog.With("request_id", id)` for request-scoped fields; `slog.Group` for related fields.
 - **Log or return, never both** (repeated from Error Handling — this is load-bearing).
 
 ## Common Traps
@@ -158,6 +195,10 @@ Callers must check `ctx.Err()` after the loop — cancellation can exit the loop
 - **`WaitGroup.Add` before launching the goroutine**, never inside it.
 - **`strings.Trim` strips character sets, not substrings** — use `TrimPrefix`/`TrimSuffix`.
 
+## Debugging
+
+- **The toolchain is not the problem.** The build cache invalidates itself; never suggest `go clean -cache`. If an error persists after an edit: the edit didn't fix the logic, it's in the wrong file, a second call site has the same bug, or the error comes from another code path. Verify with a print at the exact site.
+
 ## Testing
 
 - **Name tests like bug reports.** `TestOrderService_Cancel_RefundsPartialShipment`, not `TestCancel` or `TestSuccess`. The name should tell you what broke without reading the body.
@@ -166,9 +207,16 @@ Callers must check `ctx.Err()` after the loop — cancellation can exit the loop
 - **No assertion libraries.** No testify. Use `cmp` and standard `if` checks.
 - **Use `t.Cleanup()` over `defer`** for test resource teardown — it runs even after `t.FailNow()` and is scoped to the test, not the function.
 - **Mock interfaces, not concrete types.** Define interfaces where consumed.
+- **Hand-written fakes over mock-generation tools.** Go's implicit interfaces make a manual fake a few lines; no mockgen/mockery. A fake with real (in-memory) behavior beats expectation-based mocks that just restate the implementation.
 - **Test observable behavior, not implementation details.** Tests must not depend on execution order.
 - **`t.Helper()` in test helpers** so failures report the caller's line; **`t.Parallel()`** for independent tests.
-- **Integration tests behind build tags:** `//go:build integration`. Keep unit tests fast (< 1ms).
+- **Gate integration tests with a flag or environment variable** (skip via `t.Skip` when unset), not build tags — tagged files are invisible to gopls and `go vet` by default.
+- **Keep unit tests fast (< 1ms).**
+- **`t.Context()`** instead of `context.Background()` in tests — canceled automatically when the test ends.
+- **`b.Loop()`** instead of the classic `for i := 0; i < b.N; i++` benchmark loop — more accurate, prevents the compiler optimizing the call away.
+- **`testing/synctest`** for concurrent code — fake clock, deterministic. Never `time.Sleep` to "wait for a goroutine" in a test.
+- **`t.Chdir(dir)`** to change working directory for a test — restores automatically.
+- **Golden files in `testdata/`** for large inputs/outputs — `go test` ignores that directory.
 - **`go vet ./...` and `go test -race ./...` in CI.**
 
 ## Commit Messages
